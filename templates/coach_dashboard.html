@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="eng">
+<head>
+    <title>Coach Dashboard</title>
+    <link rel="icon" href="{{ url_for('static', filename='images/favicon.ico') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+    <!-- FLASH MESSAGES -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="alert alert-{{ category }}">
+              {{ message }}
+          </div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <a href="{{ url_for('logout') }}" class="btn btn-logout logout-top">Logout</a>
+
+    <div class="center-wrapper dashboard-wrapper">
+        <div class="card-box">
+            <h1>BoxCut</h1>
+            <h2>Coach Dashboard</h2>
+
+            {% if profile %}
+                <p><strong>Logged in as:</strong> {{ profile.email }}</p>
+            {% endif %}
+
+            <div class="button-container">
+                <a href="{{ url_for('coach_request_link') }}" class="btn">Request Link With Boxer</a>
+            </div>
+
+            <h3 style="margin-top: 1.5rem;">Your Boxers</h3>
+
+            {% if boxers and boxers|length > 0 %}
+                <ul>
+                    {% for b in boxers %}
+                        <li>
+                            {{ b.boxer_email }}
+                        </li>
+                        <br>
+                        <a class="btn" style="padding: 0.35rem 0.8rem;" href="{{ url_for('coach_view_boxer', boxer_uid=b.boxer_uid) }}">View Progress</a>
+                    {% endfor %}
+                </ul>
+            {% else %}
+                <p>No linked boxers yet. Send a request to get started.</p>
+            {% endif %}
+        </div>
+    </div>
+
+</body>
+</html>

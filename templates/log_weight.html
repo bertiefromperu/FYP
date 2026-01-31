@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="eng">
+<head>
+    <title>Log Weight</title>
+    <link rel="icon" href="{{ url_for('static', filename='images/favicon.ico') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+<h1>BoxCut</h1>
+<h2>Weight Tracker</h2>
+<form method="POST">
+  <label>Enter current weight (kg):</label>
+  <input type="number" step="0.1" name="weight" required>
+  <button type="submit">Add Weight</button>
+</form>
+
+
+<h3>Your Weight Logs:</h3>
+<table>
+  <tr>
+    <th>Date Logged</th>
+    <th>Weight (kg)</th>
+    <th>Action</th>
+  </tr>
+  {% for entry in logs %}
+  <tr>
+    <td>{{ entry.timestamp.strftime('%d-%m-%Y %H:%M') }}</td>
+    <td>{{ entry.weight }}</td>
+    <td>
+      <a href="{{ url_for('delete_weight', log_id=entry.id) }}">Delete</a>
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+
+<br>
+<a href="{{ url_for('dashboard') }}" class="btn">Back to Dashboard</a>
+</body>
+</html>

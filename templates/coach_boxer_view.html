@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="eng">
+<head>
+    <title>Boxer Progress</title>
+    <link rel="icon" href="{{ url_for('static', filename='images/favicon.ico') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+    <!-- FLASH MESSAGES -->
+    {% with messages = get_flashed_messages(with_categories=true) %}
+      {% if messages %}
+        {% for category, message in messages %}
+          <div class="alert alert-{{ category }}">
+              {{ message }}
+          </div>
+        {% endfor %}
+      {% endif %}
+    {% endwith %}
+
+    <a href="{{ url_for('logout') }}" class="btn btn-logout logout-top">Logout</a>
+
+    <div class="center-wrapper dashboard-wrapper">
+        <div class="card-box">
+            <h1>BoxCut</h1>
+            <h2>Boxer Progress</h2>
+
+            {% if boxer %}
+                <p><strong>Boxer:</strong> {{ boxer.email }}</p>
+            {% endif %}
+
+            <h3 style="margin-top: 1.5rem;">Safety Metrics</h3>
+            {% if metrics and metrics.weekly_change is not none %}
+                <ul>
+                    <li>Recent change: {{ metrics.weekly_change }} kg</li><br>
+                    <li>Average daily change: {{ metrics.avg_daily_change }} kg/day</li><br>
+                    <li>Projected weight in 7 days: {{ metrics.projected_7d }} kg</li><br>
+                </ul>
+            {% else %}
+                <p>Not enough weight logs to calculate trends.</p>
+            {% endif %}
+
+            <h3 style="margin-top: 1.5rem;">Recent Weight Logs</h3>
+            {% if logs and logs|length > 0 %}
+                <table>
+                    <tr>
+                        <th>Date</th>
+                        <th>Weight (kg)</th>
+                    </tr>
+                    {% for log in logs %}
+                    <tr>
+                        <td>{{ log.timestamp.strftime('%Y-%m-%d %H:%M') if log.timestamp else '' }}</td>
+                        <td>{{ log.weight }}</td>
+                    </tr>
+                    {% endfor %}
+                </table>
+            {% else %}
+                <p>No logs available yet.</p>
+            {% endif %}
+
+            <h3 style="margin-top: 1.5rem;">Latest Saved Cut</h3>
+            {% if latest_cut %}
+                <p><strong>Current:</strong> {{ latest_cut.current_weight }} kg</p>
+                <p><strong>Target:</strong> {{ latest_cut.target_weight }} kg</p>
+                <p><strong>Days to fight:</strong> {{ latest_cut.days_to_fight }}</p>
+                {% if latest_cut.result %}
+                    <p><strong>Rating:</strong> {{ latest_cut.result.rating }}</p>
+                    <p>{{ latest_cut.result.message }}</p>
+                {% endif %}
+            {% else %}
+                <p>No saved cuts found for this boxer.</p>
+            {% endif %}
+
+        <div class="button-container">
+                <a href="{{ url_for('coach_dashboard') }}" class="btn">Back to Coach Dashboard</a>
+            </div>
+        </div>
+    </div>
+
+</body>
+</html>

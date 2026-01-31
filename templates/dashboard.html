@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>Dashboard</title>
+    <link rel="icon" href="{{ url_for('static', filename='images/favicon.ico') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+
+<!-- FLASH MESSAGES -->
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    {% for category, message in messages %}
+      <div class="alert alert-{{ category }}">{{ message }}</div>
+    {% endfor %}
+  {% endif %}
+{% endwith %}
+
+<!-- TOP TOGGLE -->
+<div class="toggle-wrapper">
+    <div class="toggle-nav">
+        <a href="{{ url_for('calculator') }}" class="toggle-btn">Calculator</a>
+        <a href="{{ url_for('dashboard') }}" class="toggle-btn active">Dashboard</a>
+    </div>
+</div>
+
+<div class="page-container">
+
+    <!-- HEADER -->
+    <div class="dashboard-header">
+        <h2>Your Weight Cut Plan</h2>
+        <a href="{{ url_for('calculator') }}" class="btn">New Calculation</a>
+    </div>
+
+    {% if active_cut and active_cut.result %}
+
+        <!-- SAFETY BANNER -->
+        <div class="card-box banner">
+            <strong>{{ active_cut.result.rating | capitalize }} Weight Cut</strong>
+            <p>{{ active_cut.result.message }}</p>
+        </div>
+
+        <!-- SMALL SUMMARY CARDS -->
+        <div class="summary-grid">
+
+            <!-- TOTAL WEIGHT -->
+            <div class="card-box summary-card">
+                <h4>Total Weight to Lose</h4>
+                <p class="summary-value">{{ weight_to_lose }} kg</p>
+                <p>Current: {{ active_cut.current_weight }} kg</p>
+                <p>Target: {{ active_cut.target_weight }} kg</p>
+                <p>Timeframe: {{ active_cut.days_to_fight }} days</p>
+            </div>
+
+            <!-- CALORIES -->
+            <div class="card-box summary-card">
+                <h4>Daily Calorie Intake</h4>
+                <p class="summary-value">{{ active_cut.result.daily_intake_kcal }} kcal</p>
+                <p>Maintenance: {{ active_cut.result.estimated_maintenance_kcal }} kcal</p>
+                <p>Daily Deficit: {{ active_cut.result.daily_deficit_kcal }} kcal</p>
+            </div>
+
+        </div>
+
+        <!-- TRAINING -->
+        <div class="card-box wide-card">
+            <h3>Training Recommendations</h3>
+
+            {% if training %}
+                <p><strong>Sessions per week:</strong> {{ training.sessions }}</p>
+                <p><strong>Intensity:</strong> {{ training.intensity | capitalize }}</p>
+                <p>
+                    Maintain technical boxing work and conditioning.
+                    Reduce sparring volume slightly closer to weigh-in.
+                </p>
+            {% else %}
+                <p>Training recommendations will appear here once a cut is active.</p>
+            {% endif %}
+        </div>
+
+        <!-- RECOVERY -->
+        <div class="card-box wide-card">
+            <h3>Recovery Guidelines</h3>
+
+            {% if recovery %}
+                <p><strong>Sleep:</strong> {{ recovery.sleep }}</p>
+                <p><strong>Rest days:</strong> {{ recovery.rest_days }}</p>
+                <p><strong>Mobility:</strong> {{ recovery.mobility }}</p>
+            {% else %}
+                <p>Recovery guidance will appear here once a cut is active.</p>
+            {% endif %}
+        </div>
+
+        <!-- NUTRITION -->
+        <div class="card-box wide-card">
+            <h3>Daily Nutrition Breakdown</h3>
+
+            {% if macros %}
+                <div class="macro-grid">
+                    <div class="macro-card">
+                        <h4>Protein</h4>
+                        <p class="macro-value">{{ macros.protein }}g</p>
+                        <small>~2.2g per kg body weight</small>
+                    </div>
+
+                    <div class="macro-card">
+                        <h4>Carbohydrates</h4>
+                        <p class="macro-value">{{ macros.carbs }}g</p>
+                        <small>~35% of daily calories</small>
+                    </div>
+
+                    <div class="macro-card">
+                        <h4>Fats</h4>
+                        <p class="macro-value">{{ macros.fats }}g</p>
+                        <small>~25% of daily calories</small>
+                    </div>
+                </div>
+
+                <div class="nutrition-notes">
+                    <p><strong>Meal timing:</strong> Eat 4–5 smaller meals per day</p>
+                    <p><strong>Pre-training:</strong> Carbs 1–2 hours before training</p>
+                    <p><strong>Post-training:</strong> Protein within 30–60 minutes</p>
+                    <p><strong>Hydration:</strong> 3–4L daily (reduce only final 24–48h if needed)</p>
+                </div>
+            {% else %}
+                <p>Nutrition targets will appear here once a cut is active.</p>
+            {% endif %}
+        </div>
+
+    {% else %}
+
+        <!-- EMPTY STATE -->
+        <div class="card-box empty-state">
+            <h3>No Active Weight Cut</h3>
+            <p>
+                You don’t currently have an active weight cut plan.
+                Start a new calculation to generate your training, nutrition,
+                and recovery targets.
+            </p>
+            <a href="{{ url_for('calculator') }}" class="btn">Calculate Now</a>
+        </div>
+
+    {% endif %}
+
+</div>
+
+</body>
+</html>

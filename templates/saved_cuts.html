@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>My Weight Cuts</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+<h1>My Weight Cut History</h1>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    {% for category, message in messages %}
+      <div class="alert alert-{{ category }}">{{ message }}</div>
+    {% endfor %}
+  {% endif %}
+{% endwith %}
+
+{% if cuts %}
+    <ul class="history-list">
+        {% for cut in cuts %}
+            <li class="history-card">
+
+                <strong>Date:</strong> {{ cut.timestamp.strftime('%Y-%m-%d') }} <br>
+                <strong>Current Weight:</strong> {{ cut.current_weight }} kg<br>
+                <strong>Target Weight:</strong> {{ cut.target_weight }} kg<br>
+                <strong>Weekly Loss:</strong> {{ cut.result.weekly_loss_kg }} kg/week<br>
+                <strong>Status:</strong> {{ cut.result.rating|capitalize }}<br>
+
+                {% if cut.status == "completed" %}
+                    <span class="badge">Completed</span>
+                {% endif %}
+
+
+                <br>
+
+                <!-- DELETE BUTTON -->
+                <a href="{{ url_for('delete_cut', cut_id=cut.id) }}"
+                   class="btn btn-delete"
+                   onclick="return confirm('Are you sure you want to delete this calculation?');">
+                   Delete
+                </a>
+
+            </li>
+            <br>
+        {% endfor %}
+    </ul>
+{% else %}
+    <p>You have no saved calculations yet.</p>
+{% endif %}
+
+<br>
+<a href="{{ url_for('dashboard') }}" class="btn">Back to Dashboard</a>
+
+</body>
+</html>
