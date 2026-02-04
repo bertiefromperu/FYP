@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>Account Settings | BoxCut</title>
+    <link rel="icon" href="{{ url_for('static', filename='images/favicon.ico') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+{% extends "base.html" %}
+
+{% block title %}Account Settings | BoxCut{% endblock %}
+
+{% block content %}
+
+<!-- FLASH MESSAGES -->
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    {% for category, message in messages %}
+      <div class="alert alert-{{ category }}">{{ message }}</div>
+    {% endfor %}
+  {% endif %}
+{% endwith %}
+
+<div class="dashboard-header">
+    <div class="account-chip">
+        <a href="{{ url_for('dashboard') }}">
+            <div class="account-info">
+                <span class="account-name">
+                    {{ user.get("name") or user.get("email") }}
+                </span>
+                <span class="account-role">
+                    {{ user.get("role") | capitalize }}
+                </span>
+            </div>
+        </a>
+
+        <a class="btn-logout btn-small btn-muted" href="{{ url_for('logout') }}">
+            Logout
+        </a>
+    </div>
+</div>
+
+<div class="page-container">
+
+    <div class="dashboard-header">
+        <h2>Account Settings</h2>
+    </div>
+
+    <!-- ACCOUNT DETAILS -->
+    <div class="card-box wide-card">
+        <h3>Your Details</h3>
+
+        <p class="muted">
+            View and update your personal information below.
+        </p>
+
+        <form method="POST" class="auth-form">
+
+            <!-- DISPLAY NAME -->
+            <label>Display Name</label>
+            <input
+                type="text"
+                name="display_name"
+                value="{{ user.get('name') }}"
+                placeholder="Your name"
+            >
+            <br>
+            <br>
+
+            <!-- EMAIL (READ ONLY) -->
+            <label>Email Address</label>
+            <input
+                type="email"
+                value="{{ user.get('email') }}"
+                disabled
+            >
+
+            <small class="muted">
+                Email cannot be changed for security reasons.
+            </small>
+            <br>
+            <br>
+
+            <!-- ROLE (READ ONLY) -->
+            <label>Account Type</label>
+            <input
+                type="text"
+                value="{{ user.get('role') | capitalize }}"
+                disabled
+            >
+            <small class="muted">
+                User Role cannot be changed for security and functionality reasons.
+            </small>
+            <br>
+            <br>
+
+            <button type="submit" class="btn btn-primary">
+                Save Changes
+            </button>
+        </form>
+    </div>
+
+</div>
+
+<div style="display: flex; justify-content: center; margin-top: 1.5rem;">
+    <a href="{{ url_for('dashboard') }}" class="btn">
+        Return To Dashboard
+    </a>
+</div>
+
+{% endblock %}
+</body>
+</html>

@@ -1,102 +1,126 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <title>Weight Cut Calculator</title>
+    <title>Weight Cut Calculator | BoxCut</title>
     <link rel="icon" href="{{ url_for('static', filename='images/favicon.ico') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 
 <body>
 
-    <!-- FLASH MESSAGES -->
-    {% with messages = get_flashed_messages(with_categories=true) %}
-      {% if messages %}
-        {% for category, message in messages %}
-          <div class="alert alert-{{ category }}">
-              {{ message }}
-          </div>
-        {% endfor %}
-      {% endif %}
-    {% endwith %}
+{% extends "base.html" %}
 
-    <!-- TOP TOGGLE BAR -->
-<div class="toggle-wrapper">
-    <div class="toggle-nav">
+{% block title %}Dashboard | BoxCut{% endblock %}
 
-        <a href="{{ url_for('calculator') }}" class="toggle-btn active">
-             Calculator
+{% block content %}
+
+<!-- FLASH MESSAGES -->
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    {% for category, message in messages %}
+      <div class="alert alert-{{ category }}">
+          {{ message }}
+      </div>
+    {% endfor %}
+  {% endif %}
+{% endwith %}
+
+<div class="dashboard-header">
+
+        <div class="account-chip">
+        <a href="{{ url_for('account_settings') }}">
+            <div class="account-info">
+                <span class="account-name">
+                    {{ user.get("name") or user.get("email") }}
+
+                </span>
+                <span class="account-role">
+                    {{ user.get("role") | capitalize }}
+                </span>
+            </div>
         </a>
 
-        <a href="{{ url_for('dashboard') }}" class="toggle-btn">
-            Dashboard
+        <a class="btn-logout btn-small btn-muted" href="{{ url_for('logout') }}">
+            Logout
         </a>
-
     </div>
 </div>
 
+<!-- TOGGLE NAV -->
+<div class="toggle-wrapper">
+    <div class="toggle-nav">
+        <a href="{{ url_for('calculator') }}" class="toggle-btn active">
+            Calculator
+        </a>
+        <a href="{{ url_for('dashboard') }}" class="toggle-btn">
+            Dashboard
+        </a>
+    </div>
+</div>
 
-    <!-- MAIN CONTENT -->
-    <div style="max-width: 480px; margin: 2rem auto; padding: 0 1rem;">
+<!-- PAGE CONTENT -->
+<div class="page-container">
 
-        <div class="card-box">
-            <h2 style="margin-top: 0;">Plan a New Weight Cut</h2>
+    <div class="card-box wide-card" style="max-width: 480px; margin: 0 auto;">
 
-            <p class="text-muted">
-                Enter your details below to generate calorie targets, macros,
-                training guidance, and recovery recommendations.
-            </p>
+        <h2>Plan a new weight cut</h2>
+        <p class="auth-subtext">
+            Enter your details below. This will help generate your plan!
+        </p>
 
-            <!-- CALCULATOR FORM -->
-            <form method="POST" action="{{ url_for('calculate') }}">
+        <!-- CALCULATOR FORM -->
+        <form method="POST" action="{{ url_for('calculate') }}" class="auth-form">
 
-                <label>Gender</label>
-                <select name="gender" required>
-                    <option value="male">Male</option>
-                    <option value="female">Female</option>
-                </select>
+            <div class="input-group">
+                <p class="role-label">Gender</p>
+                <div class="role-toggle">
+                    <input type="radio" name="gender" value="male" id="gender-male" required>
+                    <label for="gender-male">Male</label>
 
-                <br><br>
+                    <input type="radio" name="gender" value="female" id="gender-female">
+                    <label for="gender-female">Female</label>
+                </div>
+            </div>
 
-                <label>Current Weight (kg)</label>
+            <div class="input-group">
+                <label>Current weight (kg)</label>
                 <input
                     type="number"
                     step="0.1"
                     name="current_weight"
-                    placeholder="e.g. 69.0"
                     required
                 >
+            </div>
 
-                <br><br>
-
-                <label>Target Fight Weight (kg)</label>
+            <div class="input-group">
+                <label>Target fight weight (kg)</label>
                 <input
                     type="number"
                     step="0.1"
                     name="target_weight"
-                    placeholder="e.g. 66.0"
                     required
                 >
+            </div>
 
-                <br><br>
-
-                <label>Fight Date</label>
+            <div class="input-group">
+                <label>Fight date</label>
                 <input type="date" name="fight_date" required>
+            </div>
 
-                <br><br>
+            <button type="submit" class="auth-submit">
+                Calculate weight cut
+            </button>
 
-                <button type="submit" class="btn" style="width: 100%;">
-                    Calculate Weight Cut
-                </button>
+        </form>
 
-            </form>
-
-            <small class="text-muted" style="display: block; margin-top: 0.75rem;">
-                Your plan will appear on the dashboard once calculated.
-            </small>
-
-        </div>
+        <small class="auth-subtext" style="display:block; margin-top:1rem;">
+            Once calculated, your plan will appear on the dashboard.
+        </small>
 
     </div>
 
+</div>
+
+{% endblock %}
 </body>
 </html>

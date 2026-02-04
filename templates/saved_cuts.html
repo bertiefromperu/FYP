@@ -7,6 +7,12 @@
 
 <body>
 
+{% extends "base.html" %}
+
+{% block title %}Dashboard | BoxCut{% endblock %}
+
+{% block content %}
+
 <h1>My Weight Cut History</h1>
 
 {% with messages = get_flashed_messages(with_categories=true) %}
@@ -22,7 +28,8 @@
         {% for cut in cuts %}
             <li class="history-card">
 
-                <strong>Date:</strong> {{ cut.timestamp.strftime('%Y-%m-%d') }} <br>
+                <strong>Date Saved:</strong> {{ cut.timestamp.strftime('%Y-%m-%d') }} <br>
+                <strong>Date of Fight:</strong>
                 <strong>Current Weight:</strong> {{ cut.current_weight }} kg<br>
                 <strong>Target Weight:</strong> {{ cut.target_weight }} kg<br>
                 <strong>Weekly Loss:</strong> {{ cut.result.weekly_loss_kg }} kg/week<br>
@@ -53,5 +60,6 @@
 <br>
 <a href="{{ url_for('dashboard') }}" class="btn">Back to Dashboard</a>
 
+{% endblock %}
 </body>
 </html>

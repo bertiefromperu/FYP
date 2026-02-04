@@ -2,6 +2,7 @@
 import os
 from flask import Flask, request, render_template, redirect, url_for, session, flash
 from datetime import datetime
+from datetime import timedelta
 
 # FIREBASE SETUP (ADMIN + AUTH)
 import firebase_admin
@@ -69,6 +70,12 @@ def find_user_by_email(email):
     doc = matches[0]
     return doc.id, doc.to_dict()
 
+def get_current_user():
+    if "user" not in session:
+        return None
+
+    uid = session["user"]
+    return get_user_profile(uid) or {}
 
 # PROGRESS METRICS HELPERS (DERIVED FROM WEIGHT LOGS)
 def calculate_trend_direction(change):
@@ -205,13 +212,14 @@ def get_boxer_dashboard_context(uid):
     return {
         "profile": profile,
         "metrics": metrics,
-        "graph_data": graph_data,           # safe to ignore in templates for now
+        "graph_data": graph_data,
+        "weight_logs": weight_logs,
         "coach_requests": coach_requests,
         "linked_coaches": linked_coaches
     }
 
-# ITERATION 4 ADDITIONS
 
+# ACTIVE WEIGHT CUT HELPER
 def _get_active_weight_cut_legacy(uid):
     cuts = (
         db.collection("users")
@@ -228,6 +236,17 @@ def _get_active_weight_cut_legacy(uid):
         return data
 
     return None
+
+# WEIGHT LOG HELPER (TRACKS STARTING WEIGHT AND DAYS TO FIGHT FOR EFFECTIVE WEIGHT LOGS)
+def build_planned_series(start_weight, target_weight, days):
+    if days <= 0:
+        return []
+
+    daily_change = (start_weight - target_weight) / days
+    return [
+        round(start_weight - (daily_change * d), 2)
+        for d in range(days + 1)
+    ]
 
 
 # LANDING PAGE (INDEX)
@@ -330,11 +349,10 @@ def dashboard():
         return redirect(url_for("coach_dashboard"))
 
     ctx = get_boxer_dashboard_context(uid)
+    ctx["user"] = get_current_user()
+    ctx["today_date"] = datetime.now().strftime("%d/%m/%Y")
 
-    # Iteration 4: view switch (my_cut / calculator)
-    view_mode = request.args.get("view", "my_cut")
-
-    # Iteration 4: fetch active cut + derived recommendations
+    # Active cut
     active_cut = get_active_weight_cut(uid)
 
     weight_to_lose = None
@@ -345,15 +363,11 @@ def dashboard():
     if active_cut:
         try:
             weight_to_lose = round(
-                float(active_cut.get("current_weight", 0)) - float(active_cut.get("target_weight", 0)),
+                float(active_cut["current_weight"]) - float(active_cut["target_weight"]),
                 2
             )
 
-            # Calories live inside the saved calculation result
-            calories = None
-            if active_cut.get("result") and isinstance(active_cut.get("result"), dict):
-                calories = active_cut["result"].get("daily_intake_kcal")
-
+            calories = active_cut.get("result", {}).get("daily_intake_kcal")
             if calories:
                 macros = calculate_macros(int(calories))
 
@@ -361,33 +375,80 @@ def dashboard():
             recovery = recovery_recommendations()
 
         except Exception:
-            # Defensive: never crash dashboard
             pass
 
-    # Extend ctx without removing anything
+        fight_date = None
+
+        if active_cut:
+            created_at = active_cut.get("timestamp")
+            days = active_cut.get("days_to_fight")
+
+            if created_at and days is not None:
+                fight_date = (created_at + timedelta(days=int(days))).strftime("%d %b %Y")
+
+    # PROGRESS DATA FOR GRAPH
+    progress_data = {
+        "labels": [],
+        "actual": [],
+        "planned": []
+    }
+
+    if active_cut:
+        start_weight = float(active_cut["current_weight"])
+        target_weight = float(active_cut["target_weight"])
+        days = int(active_cut.get("days_to_fight", 0))
+
+        progress_data["labels"] = [f"Day {i}" for i in range(days + 1)]
+        progress_data["planned"] = build_planned_series(
+            start_weight,
+            target_weight,
+            days
+        )
+
+        logs_ref = (
+            db.collection("users")
+            .document(uid)
+            .collection("weight_logs")
+            .order_by("timestamp", direction=firestore.Query.ASCENDING)
+            .stream()
+        )
+
+        actual_weights = [float(doc.to_dict()["weight"]) for doc in logs_ref]
+
+        while len(actual_weights) < len(progress_data["labels"]):
+            actual_weights.append(None)
+
+        progress_data["actual"] = actual_weights
+
     ctx.update({
-        "view_mode": view_mode,
         "active_cut": active_cut,
         "weight_to_lose": weight_to_lose,
         "macros": macros,
         "training": training,
-        "recovery": recovery
+        "recovery": recovery,
+        "progress_data": progress_data,
+        "weight_logs": ctx.get("weight_logs", []),
+        "fight_date": fight_date,
     })
 
-    return render_template('dashboard.html', **ctx)
+    return render_template("dashboard.html", **ctx)
 
+
+# CALCULATOR ROUTE
 @app.route('/calculator')
 def calculator():
     if not login_required():
         return redirect(url_for('login'))
 
-    uid = session['user']
-    profile = get_user_profile(uid) or {}
+    user = get_current_user()
 
-    if profile.get("role") == "coach":
+    if user.get("role") == "coach":
         return redirect(url_for("coach_dashboard"))
 
-    return render_template("calculator.html")
+    return render_template(
+        "calculator.html",
+        user=user
+    )
 
 
 # CALCULATOR ROUTE
@@ -437,8 +498,7 @@ def calculate():
 
     ctx = get_boxer_dashboard_context(uid)
     ctx['result'] = result
-
-    # Iteration 4: also pass view_mode so the template switch behaves predictably after calculate
+    ctx["today_date"] = datetime.now().strftime("%d/%m/%Y")
     ctx["view_mode"] = request.args.get("view", "my_cut")
 
     return redirect(url_for('dashboard'))
@@ -504,37 +564,23 @@ def recovery_recommendations():
     }
 
 
-# WEIGHT LOG
-@app.route('/log_weight', methods=['GET', 'POST'])
+# WEIGHT LOG (Data projected in table)
+@app.route('/log_weight', methods=['POST'])
 def log_weight():
-
     if not login_required():
         return redirect(url_for('login'))
 
     uid = session['user']
-    weights_ref = db.collection("users").document(uid).collection("weight_logs")
+    weight = float(request.form['weight'])
 
-    # CREATE new log
-    if request.method == 'POST':
-        new_weight = float(request.form['weight'])
-        log_entry = {
-            "user_id": uid,
-            "weight": new_weight,
-            "timestamp": datetime.now()
-        }
-        weights_ref.add(log_entry)
-        return redirect(url_for('log_weight'))
+    db.collection("users").document(uid).collection("weight_logs").add({
+        "weight": weight,
+        "timestamp": datetime.now()
+    })
 
-    # READ existing logs
-    logs = (
-        weights_ref.where("user_id", "==", uid)
-        .order_by("timestamp", direction=firestore.Query.DESCENDING)
-        .stream()
-    )
+    flash("Weight logged successfully.", "success")
+    return redirect(url_for('dashboard'))
 
-    data = [{"id": doc.id, **doc.to_dict()} for doc in logs]
-
-    return render_template("log_weight.html", logs=data)
 
 
 # DELETE WEIGHT LOG ITEM
@@ -643,7 +689,7 @@ def decline_coach_request(coach_uid):
     return redirect(url_for("dashboard"))
 
 
-# COACH: DASHBOARD
+# COACH'S DASHBOARD
 @app.route('/coach/dashboard')
 def coach_dashboard():
     if not require_role("coach"):
@@ -659,11 +705,12 @@ def coach_dashboard():
     )
     boxers = [{"boxer_uid": doc.id, **doc.to_dict()} for doc in boxer_docs]
 
-    return render_template("coach_dashboard.html", profile=profile, boxers=boxers)
+    return render_template("coach_dashboard.html", user=profile, boxers=boxers)
 
 
 # COACH: REQUEST LINK BY BOXER EMAIL
-@app.route('/coach/request_link', methods=['GET', 'POST'])
+# COACH: REQUEST LINK BY BOXER EMAIL (ACTION ONLY)
+@app.route('/coach/request_link', methods=['POST'])
 def coach_request_link():
     if not require_role("coach"):
         return redirect(url_for("dashboard"))
@@ -671,29 +718,32 @@ def coach_request_link():
     coach_uid = session["user"]
     coach_profile = get_user_profile(coach_uid) or {}
 
-    if request.method == "POST":
-        boxer_email = request.form.get("boxer_email", "").strip().lower()
+    boxer_email = request.form.get("boxer_email", "").strip().lower()
 
-        boxer_uid, boxer_profile = find_user_by_email(boxer_email)
-        if not boxer_uid or not boxer_profile:
-            flash("No boxer account found with that email.", "danger")
-            return redirect(url_for("coach_request_link"))
-
-        if boxer_profile.get("role") != "boxer":
-            flash("That email does not belong to a boxer account.", "danger")
-            return redirect(url_for("coach_request_link"))
-
-        db.collection("users").document(boxer_uid).collection("coach_requests").document(coach_uid).set({
-            "coach_uid": coach_uid,
-            "coach_email": coach_profile.get("email"),
-            "coach_name": coach_profile.get("name"),
-            "requested_at": datetime.now()
-        })
-
-        flash("Link request sent to boxer.", "success")
+    if not boxer_email:
+        flash("Please enter a boxer email.", "danger")
         return redirect(url_for("coach_dashboard"))
 
-    return render_template("coach_request_link.html", profile=coach_profile)
+    boxer_uid, boxer_profile = find_user_by_email(boxer_email)
+
+    if not boxer_uid or not boxer_profile:
+        flash("No boxer account found with that email.", "danger")
+        return redirect(url_for("coach_dashboard"))
+
+    if boxer_profile.get("role") != "boxer":
+        flash("That email does not belong to a boxer account.", "danger")
+        return redirect(url_for("coach_dashboard"))
+
+    db.collection("users").document(boxer_uid).collection("coach_requests").document(coach_uid).set({
+        "coach_uid": coach_uid,
+        "coach_email": coach_profile.get("email"),
+        "coach_name": coach_profile.get("name"),
+        "requested_at": datetime.now()
+    })
+
+    flash("Link request sent to boxer.", "success")
+    return redirect(url_for("coach_dashboard"))
+
 
 
 # COACH: VIEW BOXER PROGRESS
@@ -731,7 +781,7 @@ def coach_view_boxer(boxer_uid):
     metrics_ctx = get_boxer_dashboard_context(boxer_uid)
     metrics = metrics_ctx.get("metrics")
 
-    return render_template("coach_boxer_view.html", boxer=boxer_profile, logs=logs, latest_cut=latest_cut,metrics=metrics)
+    return render_template("coach_boxer_view.html", boxer=boxer_profile, user=get_current_user(), logs=logs, latest_cut=latest_cut,metrics=metrics)
 
 # HELPER: ENFORCE ONE ACTIVE CUT
 def get_active_weight_cut(uid):
@@ -770,6 +820,31 @@ def complete_cut(cut_id):
 
     flash("Weight cut completed. You can now start a new one.", "success")
     return redirect(url_for("dashboard"))
+@app.route("/account", methods=["GET", "POST"])
+def account_settings():
+    if not login_required():
+        return redirect(url_for("login"))
+
+    uid = session["user"]
+    user = get_current_user()
+
+    if not user:
+        session.clear()
+        flash("Session expired. Please log in again.", "warning")
+        return redirect(url_for("login"))
+
+    profile_ref = db.collection("users").document(uid)
+
+    if request.method == "POST":
+        display_name = request.form.get("display_name", "").strip()
+
+        if display_name:
+            profile_ref.update({"name": display_name})
+            flash("Account updated successfully.", "success")
+
+        return redirect(url_for("account_settings"))
+
+    return render_template("account.html", user=user)
 
 
 # RUN FLASK APP

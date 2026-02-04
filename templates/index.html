@@ -19,17 +19,15 @@
   {% endif %}
 {% endwith %}
 
-    <div class="center-container">
+    <div class="center-container" style="align-content: center">
         <img src="{{ url_for('static', filename='images/BoxCut(Transparent).png') }}"
                      class="mb-3"
-                     style="width: 200px;"
-                     alt="Origami Haven">
+                     style="width: 200px;">
         <h1>Welcome to BoxCut</h1>
         <p>Your weight-cut planning tool for amateur boxers.</p>
 
         <div class="button-container">
-            <a href="{{ url_for('login') }}" class="btn">Login</a>
-            <a href="{{ url_for('signup') }}" class="btn btn-alt">Sign Up</a>
+            <a href="{{ url_for('login') }}" class="btn">Get Started</a>
         </div>
     </div>
 </body>

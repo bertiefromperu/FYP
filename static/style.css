@@ -1,75 +1,90 @@
-/* =========================
-   GLOBAL RESET + BASE
-========================= */
+/* GLOBAL RESET + BASE */
 
 * {
     box-sizing: border-box;
+}
+
+html, body {
+    margin: 0;
+    padding: 0;
+}
+
+.app-logo {
+    position: fixed;
+    top: 14px;
+    left: 16px;
+    z-index: 1000;
+    pointer-events: none;
+}
+
+.app-logo img {
+    height: 60px;
+    width: auto;
+    opacity: 0.95;
 }
 
 body {
     font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     background-color: #0e1624;
     color: #e6eaf0;
-    margin: 0;
-    padding: 0;
+    line-height: 1.45;
 }
 
 h1, h2, h3, h4 {
-    margin: 0;
     font-weight: 600;
+    margin: 0;
 }
 
 p {
     margin: 0.35rem 0;
-    line-height: 1.45;
+    opacity: 0.9;
 }
 
-/* =========================
-   BUTTONS
-========================= */
+/* BUTTONS */
 
 .btn {
-    display: inline-block;
-    padding: 0.45rem 1rem;
-    border-radius: 8px;
-    background: #e10600;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.5rem 1.1rem;
+    border-radius: 10px;
+    background: #108ff1;
     color: #fff;
     text-decoration: none;
     font-size: 0.85rem;
     border: none;
     cursor: pointer;
-    transition: opacity 0.15s ease;
+    transition: opacity 0.15s ease, transform 0.1s ease;
 }
 
 .btn:hover {
-    opacity: 0.9;
+    opacity: 0.92;
+    transform: translateY(-1px);
 }
 
-.btn-logout {
-    background-color: #b00020;
+.btn:active {
+    transform: translateY(0);
 }
 
+.btn-logout,
 .btn-delete {
     background-color: #b00020;
-    padding: 0.4rem 0.75rem;
 }
 
-/* =========================
-   FLASH ALERTS
-========================= */
+/* FLASH ALERTS */
 
 .alert {
     padding: 12px 16px;
     margin: 1rem auto;
     max-width: 650px;
-    border-radius: 8px;
+    border-radius: 10px;
     text-align: center;
     font-size: 0.9rem;
     font-weight: 500;
 }
 
 .alert-success {
-    background: #1e3a2f;
+    background: #123b2a;
     color: #4ade80;
 }
 
@@ -88,29 +103,220 @@ p {
     color: #38bdf8;
 }
 
-/* =========================
-   LOGIN / AUTH PAGES
-========================= */
+/* ======================================================
+   AUTH / LOGIN / SIGNUP
+====================================================== */
 
 body.login-page {
+    min-height: 100vh;
     background-image: url('../static/images/BoxCutBackground2.jpg');
     background-size: cover;
     background-position: center;
     background-repeat: no-repeat;
-    height: 100vh;
+    position: relative;
 }
 
-.center-wrapper {
+.auth-shell {
+    position: relative;
+    z-index: 1;
+    min-height: 100vh;
     display: flex;
-    justify-content: center;
     align-items: center;
-    height: 100vh;
+    justify-content: center;
+    padding: 2rem;
 }
 
-/* =========================
-   CARD BASE
-========================= */
+.auth-panel {
+    width: 100%;
+    max-width: 420px;
+    background: rgba(17, 24, 39, 0.95);
+    border-radius: 18px;
+    padding: 2.5rem 2.25rem;
+    box-shadow: 0 40px 80px rgba(0,0,0,0.6);
+    text-align: center;
+    animation: authFade 0.6s ease forwards;
+}
 
+@keyframes authFade {
+    from {
+        opacity: 0;
+        transform: translateY(18px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.auth-logo {
+    width: 160px;
+    margin-bottom: 1.5rem;
+}
+
+.auth-panel h1 {
+    font-size: 1.4rem;
+}
+
+.auth-subtext {
+    font-size: 0.9rem;
+    opacity: 0.75;
+    margin: 0.5rem 0 2rem;
+}
+
+/* Auth inputs */
+
+.auth-form .input-group {
+    margin-bottom: 1.1rem;
+}
+
+.auth-form input {
+    width: 100%;
+    padding: 0.8rem 0.9rem;
+    border-radius: 12px;
+    border: 1px solid #1f2937;
+    background: #020617;
+    color: #e5e7eb;
+    font-size: 0.95rem;
+}
+
+.auth-form input::placeholder {
+    color: #6b7280;
+}
+
+.auth-form input:focus {
+    outline: none;
+    border-color: #108ff1;
+}
+
+/* Auth button */
+.auth-submit {
+    width: 100%;
+    margin-top: 0.75rem;
+    padding: 0.85rem;
+    border-radius: 12px;
+    background: #108ff1;
+    border: none;
+    color: #fff;
+    font-size: 0.95rem;
+    cursor: pointer;
+    transition: opacity 0.15s ease;
+}
+
+.auth-submit:hover {
+    opacity: 0.9;
+}
+
+/* Auth footer */
+.auth-footer {
+    margin-top: 1.75rem;
+    font-size: 0.85rem;
+    opacity: 0.85;
+}
+
+.auth-footer a {
+    color: #93c5fd;
+    text-decoration: none;
+    margin-left: 0.25rem;
+}
+
+.auth-footer a:hover {
+    text-decoration: underline;
+}
+
+.auth-error {
+    margin-top: 1rem;
+    color: #f87171;
+    font-size: 0.85rem;
+}
+
+/* ROLE SELECTION PILLS */
+
+.role-label {
+    text-align: left;
+    font-size: 0.8rem;
+    opacity: 0.75;
+    margin-bottom: 0.4rem;
+}
+
+.role-toggle {
+    display: flex;
+    gap: 0.5rem;
+}
+
+.role-toggle input {
+    display: none;
+}
+
+.role-toggle label {
+    flex: 1;
+    text-align: center;
+    padding: 0.55rem 0;
+    border-radius: 999px;
+    background: #020617;
+    border: 1px solid #1f2937;
+    color: #aab3c2;
+    font-size: 0.85rem;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.role-toggle label:hover {
+    border-color: #108ff1;
+    color: #fff;
+}
+
+.role-toggle input:checked + label {
+    background: #108ff1;
+    border-color: #108ff1;
+    color: #fff;
+    box-shadow: 0 0 0 3px rgba(0, 146, 225, 0.25);
+}
+
+/* SAFETY BANNER – base */
+.banner {
+    padding: 1.25rem 1.5rem;
+    border-radius: 16px;
+    border: 1.5px solid transparent;
+}
+
+.banner-header {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-bottom: 0.35rem;
+}
+
+.status-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.05);
+    flex-shrink: 0;
+}
+
+/* SAFE – green */
+.banner-safe {
+    background: rgba(76, 175, 80, 0.08);
+    border-color: rgba(76, 175, 80, 0.65);
+    color: #cfe9d4;
+}
+
+/* MODERATE – orange */
+.banner-moderate {
+    background: rgba(255, 152, 0, 0.08);
+    border-color: rgba(255, 152, 0, 0.65);
+    color: #ffe0b2;
+}
+
+/* UNSAFE – red */
+.banner-unsafe {
+    background: rgba(244, 67, 54, 0.08);
+    border-color: rgba(244, 67, 54, 0.65);
+    color: #ffcdd2;
+}
+
+/* CARD BASE (DASHBOARD) */
 .card-box {
     background: #182233;
     border-radius: 14px;
@@ -118,27 +324,21 @@ body.login-page {
     box-shadow: 0 10px 30px rgba(0,0,0,0.25);
 }
 
-/* =========================
-   DASHBOARD LAYOUT
-========================= */
-
+/* DASHBOARD LAYOUT */
 .page-container {
     max-width: 1050px;
     margin: 0 auto;
     padding: 1.5rem 1rem 3rem;
 }
 
-/* Header */
 .dashboard-header {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    margin-bottom: 1.25rem;
+    margin-bottom: 1.5rem;
 }
 
-/* =========================
-   TOGGLE NAV (Calculator / Dashboard)
-========================= */
+/* TOGGLE NAV (Calculator / Dashboard) */
 
 .toggle-wrapper {
     display: flex;
@@ -164,7 +364,7 @@ body.login-page {
 }
 
 .toggle-btn.active {
-    background: #e10600;
+    background: #108ff1;
     color: #fff;
 }
 
@@ -172,43 +372,28 @@ body.login-page {
     color: #fff;
 }
 
-/* =========================
-   SAFETY BANNER
-========================= */
-
-.banner {
-    border-left: 4px solid #22c55e;
-    margin-bottom: 1.5rem;
-}
-
-/* =========================
-   SUMMARY CARDS (KEY METRICS)
-========================= */
-
+/* SUMMARY CARDS (SMALL, SIDE BY SIDE) */
 .summary-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 1.25rem;
-    margin-bottom: 1.75rem;
+    margin-bottom: 2rem;
 }
 
 .summary-card h4 {
-    font-size: 0.9rem;
+    font-size: 0.85rem;
     opacity: 0.85;
 }
 
 .summary-value {
-    font-size: 1.75rem;
+    font-size: 1.8rem;
     font-weight: 600;
     margin: 0.5rem 0 0.75rem;
 }
 
-/* =========================
-   WIDE PRIORITY SECTIONS
-========================= */
-
+/*WIDE PRIORITY SECTIONS */
 .wide-card {
-    margin-bottom: 1.75rem;
+    margin-bottom: 2rem;
 }
 
 .wide-card h3 {
@@ -216,9 +401,7 @@ body.login-page {
     font-size: 1.1rem;
 }
 
-/* =========================
-   NUTRITION BREAKDOWN
-========================= */
+/* NUTRITION BREAKDOWN */
 
 .macro-grid {
     display: grid;
@@ -229,7 +412,7 @@ body.login-page {
 
 .macro-card {
     background: #212c3f;
-    border-radius: 10px;
+    border-radius: 12px;
     padding: 1rem;
     text-align: center;
 }
@@ -240,7 +423,7 @@ body.login-page {
 }
 
 .macro-value {
-    font-size: 1.4rem;
+    font-size: 1.5rem;
     font-weight: 600;
     margin: 0.4rem 0;
 }
@@ -251,17 +434,12 @@ body.login-page {
 
 .nutrition-notes {
     background: #1f2a3d;
-    border-radius: 10px;
+    border-radius: 12px;
     padding: 1rem;
-}
-
-.nutrition-notes p {
     font-size: 0.9rem;
 }
 
-/* =========================
-   EMPTY STATE
-========================= */
+/* EMPTY STATE */
 
 .empty-state {
     text-align: center;
@@ -278,9 +456,7 @@ body.login-page {
     opacity: 0.85;
 }
 
-/* =========================
-   MISC / UTIL
-========================= */
+/* MISC / UTIL */
 
 .button-container {
     display: flex;
@@ -292,6 +468,126 @@ body.login-page {
 .history-card {
     background: #182233;
     padding: 1rem;
-    border-radius: 10px;
+    border-radius: 12px;
     box-shadow: 0 6px 20px rgba(0,0,0,0.25);
 }
+
+/* SMALL UTILITIES (USED ACROSS PAGES) */
+
+.muted {
+    opacity: 0.75;
+}
+
+.mono {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+}
+
+/* Top-right logout button used on multiple templates */
+.logout-top {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    z-index: 50;
+}
+
+/* Slightly smaller button variant for card actions */
+.btn-small {
+    padding: 0.42rem 0.85rem;
+    border-radius: 10px;
+    font-size: 0.82rem;
+}
+
+/* COACH DASHBOARD */
+
+.coach-boxer-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 1rem;
+}
+
+.coach-boxer-card {
+    background: #212c3f;
+    border: 1px solid rgba(255,255,255,0.06);
+    border-radius: 12px;
+    padding: 1rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.coach-boxer-email {
+    font-weight: 600;
+    margin: 0;
+    word-break: break-word;
+}
+
+.coach-boxer-actions {
+    flex-shrink: 0;
+}
+
+/* ======================================================
+   TABLES (USED IN COACH VIEW + LOG PAGES)
+====================================================== */
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 0.75rem;
+    background: #141d2b;
+    border-radius: 12px;
+    overflow: hidden;
+}
+
+th, td {
+    text-align: left;
+    padding: 0.85rem 0.9rem;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+    font-size: 0.9rem;
+}
+
+th {
+    color: #cbd5e1;
+    font-weight: 600;
+    background: #101827;
+}
+
+tr:last-child td {
+    border-bottom: none;
+}
+
+.account-chip {
+    position: fixed;
+    top: 1rem;
+    right: 1.25rem;
+    z-index: 1000;
+}
+
+.account-chip a {
+    text-decoration: none;
+    color: inherit;
+}
+
+
+.account-info {
+    text-align: right;
+    line-height: 1.2;
+}
+
+.account-name {
+    display: block;
+    font-weight: 600;
+}
+
+.account-role {
+    font-size: 0.8rem;
+    color: #888;
+}
+
+.auth-form--compact input {
+    height: 44px;
+    width: 250px;
+    padding: 0.45rem 0.75rem;
+    font-size: 0.95rem;
+}
+

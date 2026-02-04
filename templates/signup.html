@@ -1,69 +1,97 @@
 <!DOCTYPE html>
-<html lang="eng">
+<html lang="en">
 <head>
-    <title>Sign Up</title>
+    <title>Create Account | BoxCut</title>
     <link rel="icon" href="{{ url_for('static', filename='images/favicon.ico') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 
-<body class="login-page" style="background-image: url('{{ url_for('static', filename='images/BoxCutBackground2.jpg') }}');">
+<body class="login-page">
 
-<div class="center-wrapper">
-    <div class="card-box">
+<div class="auth-shell">
+    <div class="auth-panel">
 
         <!-- Logo -->
-        <img src="{{ url_for('static', filename='images/BoxCut(Transparent).png') }}"
-             alt="BoxCut Logo"
-             class="login-logo">
+        <img
+            src="{{ url_for('static', filename='images/BoxCut(Transparent).png') }}"
+            alt="BoxCut Logo"
+            class="auth-logo"
+        >
 
-        <h1>Create Account</h1>
-        <h3>Please create an account below</h3>
+        <h1>Create your account</h1>
+        <p class="auth-subtext">
+            Set up your BoxCut profile and start planning your weight cut.
+        </p>
 
         <!-- FLASH MESSAGES -->
         {% with messages = get_flashed_messages(with_categories=true) %}
             {% if messages %}
                 {% for category, message in messages %}
-                    <div class="alert {{ category }}">{{ message }}</div>
+                    <div class="alert alert-{{ category }}">
+                        {{ message }}
+                    </div>
                 {% endfor %}
             {% endif %}
         {% endwith %}
-        <br>
-        <!-- SIGN-UP FORM -->
-        <form method="POST">
 
-            <input type="text" name="name" placeholder="Full Name" required><br><br>
+        <!-- SIGN UP FORM -->
+        <form method="POST" class="auth-form">
 
-            <input type="email" name="email" placeholder="Email" required><br><br>
+            <div class="input-group">
+                <input
+                    type="text"
+                    name="name"
+                    placeholder="Full name"
+                    required
+                >
+            </div>
 
-            <input type="password" name="password" placeholder="Password" required><br><br>
+            <div class="input-group">
+                <input
+                    type="email"
+                    name="email"
+                    placeholder="Email address"
+                    required
+                >
+            </div>
 
+            <div class="input-group">
+                <input
+                    type="password"
+                    name="password"
+                    placeholder="Password"
+                    required
+                >
+            </div>
 
-            <label>Account Type:</label>
-            <select name="role" required>
-                <option value="boxer">Boxer</option>
-                <option value="coach">Coach</option>
-            </select>
+            <!-- ROLE SELECTION -->
+            <div class="input-group">
+                <p class="role-label">Account type</p>
+                <div class="role-toggle">
+                    <input type="radio" name="role" value="boxer" id="role-boxer" required>
+                    <label for="role-boxer">Boxer</label>
 
-            <br><br>
-<label>Gender:</label>
-            <select name="gender" required>
-                <option value="male">Male</option>
-                <option value="female">Female</option>
-            </select>
+                    <input type="radio" name="role" value="coach" id="role-coach">
+                    <label for="role-coach">Coach</label>
+                </div>
+            </div>
 
-            <br><br>
-            <button type="submit">Sign Up</button>
+            <button type="submit" class="auth-submit">
+                Create account
+            </button>
+
         </form>
 
-        <!-- ERROR MESSAGE (backup) -->
         {% if error %}
-            <p class="error-text">{{ error }}</p>
+            <div class="auth-error">
+                {{ error }}
+            </div>
         {% endif %}
 
-        <!-- LOGIN REDIRECT -->
-        <p class="signup-link">
-            Already have an account? <a href="/login">Log in</a>
-        </p>
+        <div class="auth-footer">
+            Already have an account?
+            <a href="{{ url_for('login') }}">Log in</a>
+        </div>
 
     </div>
 </div>

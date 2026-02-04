@@ -1,11 +1,18 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <title>Dashboard</title>
+    <title>Dashboard | BoxCut</title>
     <link rel="icon" href="{{ url_for('static', filename='images/favicon.ico') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
+
 <body>
+
+{% extends "base.html" %}
+
+{% block title %}Dashboard | BoxCut{% endblock %}
+
+{% block content %}
 
 <!-- FLASH MESSAGES -->
 {% with messages = get_flashed_messages(with_categories=true) %}
@@ -15,6 +22,27 @@
     {% endfor %}
   {% endif %}
 {% endwith %}
+
+<div class="dashboard-header">
+
+        <div class="account-chip">
+        <a href="{{ url_for('account_settings') }}">
+            <div class="account-info">
+                <span class="account-name">
+                    {{ user.get("name") or user.get("email") }}
+
+                </span>
+                <span class="account-role">
+                    {{ user.get("role") | capitalize }}
+                </span>
+            </div>
+        </a>
+
+        <a class="btn-logout btn-small btn-muted" href="{{ url_for('logout') }}">
+            Logout
+        </a>
+    </div>
+</div>
 
 <!-- TOP TOGGLE -->
 <div class="toggle-wrapper">
@@ -34,21 +62,84 @@
 
     {% if active_cut and active_cut.result %}
 
-        <!-- SAFETY BANNER -->
-        <div class="card-box banner">
-            <strong>{{ active_cut.result.rating | capitalize }} Weight Cut</strong>
-            <p>{{ active_cut.result.message }}</p>
-        </div>
+        <!-- Linked Coaches (Based off 3 Statuses)-->
+        <div class="card-box wide-card">
+    <h3>Coach Status</h3>
+
+    {# 1. Pending coach requests #}
+    {% if coach_requests and coach_requests|length > 0 %}
+
+        <p class="muted">You have a pending coach request:</p>
+
+        <ul class="clean-list">
+            {% for req in coach_requests %}
+                <li class="coach-request-item">
+                    <strong>{{ req.coach_name or req.coach_email }}</strong>
+
+                    <div class="inline-actions">
+                        <a href="{{ url_for('accept_coach_request', coach_uid=req.coach_uid) }}"
+                           class="btn btn-small btn-success">
+                            Accept
+                        </a>
+
+                        <a href="{{ url_for('decline_coach_request', coach_uid=req.coach_uid) }}"
+                           class="btn btn-small btn-danger">
+                            Decline
+                        </a>
+                    </div>
+                </li>
+            {% endfor %}
+        </ul>
+
+    {# 2. Linked coach exists #}
+    {% elif linked_coaches and linked_coaches|length > 0 %}
+
+        {% set coach = linked_coaches[0] %}
+        <p>
+            Linked Coach -
+            <strong>{{ coach.coach_name or coach.coach_email }}</strong>.
+        </p>
+
+        <p class="muted">
+            Your coach can now view your progress and weight cut metrics.
+        </p>
+
+    {# 3. No request and no coach #}
+    {% else %}
+
+        <p class="muted">
+            You are not currently linked with a coach.
+        </p>
+        <p class="muted">
+            When a coach sends you a request, it will appear here.
+        </p>
+
+    {% endif %}
+</div>
+
+<!-- SAFETY BANNER -->
+<div class="card-box banner banner-{{ active_cut.result.rating }}">
+    <div class="banner-header">
+        <span class="status-dot"></span>
+        <strong>{{ active_cut.result.rating | capitalize }} Weight Cut</strong>
+    </div>
+    <p>{{ active_cut.result.message }}</p>
+</div>
+
+
+        <br>
+        <br>
 
         <!-- SMALL SUMMARY CARDS -->
         <div class="summary-grid">
 
-            <!-- TOTAL WEIGHT -->
+            <!-- Weight Cut Summary -->
             <div class="card-box summary-card">
                 <h4>Total Weight to Lose</h4>
                 <p class="summary-value">{{ weight_to_lose }} kg</p>
                 <p>Current: {{ active_cut.current_weight }} kg</p>
                 <p>Target: {{ active_cut.target_weight }} kg</p>
+                <p>Fight Date: {{ fight_date }}</p>
                 <p>Timeframe: {{ active_cut.days_to_fight }} days</p>
             </div>
 
@@ -127,6 +218,80 @@
             {% endif %}
         </div>
 
+        <!-- PROGRESS TRACKER -->
+        <div class="card-box wide-card"
+             ng-app="boxcutApp"
+             ng-controller="ProgressChartCtrl">
+
+            <h3>Track Your Progress</h3>
+            <p class="muted">Log your daily weight to track progress against your plan.</p>
+
+<!-- LOG WEIGHT FORM -->
+    <form method="POST" action="{{ url_for('log_weight') }}" class="auth-form auth-form--compact link-boxer-form">
+        <input name="weight" placeholder="Today's weight (kg)" required>
+
+        <button type="submit" class="btn btn-primary">
+            Log Weight
+        </button>
+    </form>
+
+    <!-- WEIGHT LOG TABLE -->
+    {% if weight_logs and weight_logs|length > 0 %}
+        <table class="simple-table">
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Weight (kg)</th>
+                </tr>
+            </thead>
+        <tbody>
+    {% for log in weight_logs %}
+    <tr>
+        <td>{{ log.timestamp.strftime('%d %b %Y') }}</td>
+        <td>{{ log.weight }}</td>
+
+        <td style="text-align: right;">
+            <form
+                method="POST"
+                action="{{ url_for('delete_weight', log_id=log.id) }}"
+                style="display: inline;"
+            >
+                <button type="submit" class="btn btn-muted btn-delete" onclick="return confirm('Delete this weight log?')"
+                >
+                    Delete
+                </button>
+            </form>
+        </td>
+    </tr>
+    {% endfor %}
+</tbody>
+
+        </table>
+    {% else %}
+        <p class="muted">No weight logged yet.</p>
+    {% endif %}
+
+
+    <!-- DIVIDER -->
+    <hr class="soft-divider">
+
+    <!-- WEIGHT PROGRESS GRAPH -->
+<div ng-app="boxcutApp" ng-controller="ProgressChartCtrl">
+
+  <div class="chart-wrapper" style="height: 260px;">
+    <canvas
+      class="chart chart-line"
+      chart-data="data"
+      chart-labels="labels"
+      chart-series="series"
+      chart-options="options">
+    </canvas>
+  </div>
+
+</div>
+
+</div>
+
     {% else %}
 
         <!-- EMPTY STATE -->
@@ -143,6 +308,18 @@
     {% endif %}
 
 </div>
+
+<script src="https://ajax.googleapis.com/ajax/libs/angularjs/1.8.2/angular.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@2.9.4"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/angular-chart.js/1.1.1/angular-chart.min.js"></script>
+
+<script>
+  window.progressData = {{ progress_data | tojson }};
+</script>
+
+<script src="{{ url_for('static', filename='js/progress_chart.js') }}"></script>
+
+{% endblock %}
 
 </body>
 </html>

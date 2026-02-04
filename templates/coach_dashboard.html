@@ -1,56 +1,110 @@
 <!DOCTYPE html>
-<html lang="eng">
+<html lang="en">
 <head>
-    <title>Coach Dashboard</title>
+    <title>Coach Dashboard | BoxCut</title>
     <link rel="icon" href="{{ url_for('static', filename='images/favicon.ico') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 
 <body>
 
-    <!-- FLASH MESSAGES -->
-    {% with messages = get_flashed_messages(with_categories=true) %}
-      {% if messages %}
-        {% for category, message in messages %}
-          <div class="alert alert-{{ category }}">
-              {{ message }}
-          </div>
-        {% endfor %}
-      {% endif %}
-    {% endwith %}
+{% extends "base.html" %}
 
-    <a href="{{ url_for('logout') }}" class="btn btn-logout logout-top">Logout</a>
+{% block title %}Coach's Dashboard | BoxCut{% endblock %}
 
-    <div class="center-wrapper dashboard-wrapper">
-        <div class="card-box">
-            <h1>BoxCut</h1>
-            <h2>Coach Dashboard</h2>
+{% block content %}
 
-            {% if profile %}
-                <p><strong>Logged in as:</strong> {{ profile.email }}</p>
-            {% endif %}
+<!-- FLASH MESSAGES -->
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    {% for category, message in messages %}
+      <div class="alert alert-{{ category }}">{{ message }}</div>
+    {% endfor %}
+  {% endif %}
+{% endwith %}
 
-            <div class="button-container">
-                <a href="{{ url_for('coach_request_link') }}" class="btn">Request Link With Boxer</a>
+<div class="dashboard-header">
+
+        <div class="account-chip">
+        <a href="{{ url_for('account_settings') }}">
+            <div class="account-info">
+                <span class="account-name">
+                    {{ user.get("name") or user.get("email") }}
+
+                </span>
+                <span class="account-role">
+                    {{ user.get("role") | capitalize }}
+                </span>
             </div>
+        </a>
 
-            <h3 style="margin-top: 1.5rem;">Your Boxers</h3>
+        <a class="btn-logout btn-small btn-muted" href="{{ url_for('logout') }}">
+            Logout
+        </a>
+    </div>
+</div>
 
-            {% if boxers and boxers|length > 0 %}
-                <ul>
-                    {% for b in boxers %}
-                        <li>
-                            {{ b.boxer_email }}
-                        </li>
-                        <br>
-                        <a class="btn" style="padding: 0.35rem 0.8rem;" href="{{ url_for('coach_view_boxer', boxer_uid=b.boxer_uid) }}">View Progress</a>
-                    {% endfor %}
-                </ul>
-            {% else %}
-                <p>No linked boxers yet. Send a request to get started.</p>
-            {% endif %}
+<div class="page-container">
+
+    <!-- HEADER -->
+    <div class="dashboard-header">
+        <div>
+            <h2>Coach Dashboard</h2>
         </div>
     </div>
+
+    <!-- MAIN CARD -->
+    <div class="card-box wide-card">
+        <h3>Your Boxers</h3>
+        <p class="muted" style="margin-top: 0.35rem;">
+            Linked boxers will appear here. Select a boxer to view progress and safety metrics.
+        </p>
+
+        {% if boxers and boxers|length > 0 %}
+            <div class="coach-boxer-grid" style="margin-top: 1.25rem;">
+                {% for b in boxers %}
+                    <div class="coach-boxer-card">
+                        <div class="coach-boxer-meta">
+                            <p class="coach-boxer-email">{{ b.boxer_name }}</p>
+                            <p class="muted" style="margin-top: 0.25rem;">Linked boxer</p>
+                        </div>
+
+                        <div class="coach-boxer-actions">
+                            <a class="btn btn-small" href="{{ url_for('coach_view_boxer', boxer_uid=b.boxer_uid) }}">
+                                View Progress
+                            </a>
+
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="empty-state" style="padding: 2rem 1rem;">
+                <h3>No linked boxers yet</h3>
+                <p>Send a request to a boxer to get started.</p>
+            </div>
+        {% endif %}
+    </div>
+
+<div class="card-box" style="margin-bottom: 1.5rem;">
+    <h3>Link a Boxer</h3>
+    <p class="muted" style="margin-bottom: 0.75rem;">
+        Enter the boxer’s email to send a link request.
+    </p>
+
+    <form method="POST" action="{{ url_for('coach_request_link') }}" class="auth-form auth-form--compact link-boxer-form">
+
+    <input type="email" name="boxer_email" placeholder="Boxer email" required autocomplete="off">
+
+    <button type="submit" class="btn btn-primary">
+        Send request
+    </button>
+</form>
+
+</div>
+</div>
+
+{% endblock %}
 
 </body>
 </html>
