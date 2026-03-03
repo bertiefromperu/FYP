@@ -1,65 +1,140 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <title>My Weight Cuts</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-
-<body>
-
 {% extends "base.html" %}
 
-{% block title %}Dashboard | BoxCut{% endblock %}
+{% block title %}My Weight Cuts | BoxCut{% endblock %}
 
 {% block content %}
+<div class="cuts-wrap">
+  <div class="cuts-header">
+    <div>
+      <h1 class="cuts-title">My Weight Cuts</h1>
+      <p class="cuts-subtitle">Active cut first, then your previous cuts.</p>
+    </div>
+  </div>
 
-<h1>My Weight Cut History</h1>
+  {% if cuts %}
+    <div class="cuts-list">
 
-{% with messages = get_flashed_messages(with_categories=true) %}
-  {% if messages %}
-    {% for category, message in messages %}
-      <div class="alert alert-{{ category }}">{{ message }}</div>
-    {% endfor %}
-  {% endif %}
-{% endwith %}
-
-{% if cuts %}
-    <ul class="history-list">
-        {% for cut in cuts %}
-            <li class="history-card">
-
-                <strong>Date Saved:</strong> {{ cut.timestamp.strftime('%Y-%m-%d') }} <br>
-                <strong>Date of Fight:</strong>
-                <strong>Current Weight:</strong> {{ cut.current_weight }} kg<br>
-                <strong>Target Weight:</strong> {{ cut.target_weight }} kg<br>
-                <strong>Weekly Loss:</strong> {{ cut.result.weekly_loss_kg }} kg/week<br>
-                <strong>Status:</strong> {{ cut.result.rating|capitalize }}<br>
-
-                {% if cut.status == "completed" %}
-                    <span class="badge">Completed</span>
+      {# show active cut first #}
+      {% for cut in cuts if cut.is_active %}
+        <div class="cut-item cut-item-active">
+          <div class="cut-top">
+            <div class="cut-top-left">
+              <div class="cut-date">
+                {% if cut.timestamp %}
+                  {{ cut.timestamp.strftime('%d %b %Y') if cut.timestamp.strftime is defined else cut.timestamp }}
+                {% else %}
+                  Saved date not available
                 {% endif %}
+              </div>
+              <span class="cut-badge cut-badge-active">Active</span>
+            </div>
+          </div>
 
+          <div class="cut-body">
+            <div class="cut-row">
+              <div class="cut-field">
+                <div class="cut-label">Current Weight</div>
+                <div class="cut-value">{{ cut.current_weight }} kg</div>
+              </div>
+              <div class="cut-field">
+                <div class="cut-label">Target Weight</div>
+                <div class="cut-value">{{ cut.target_weight }} kg</div>
+              </div>
+            </div>
 
-                <br>
+            <div class="cut-row">
+              {% if cut.result and cut.result.weekly_loss_kg is defined %}
+              <div class="cut-field">
+                <div class="cut-label">Weekly Loss</div>
+                <div class="cut-value">{{ cut.result.weekly_loss_kg }} kg/week</div>
+              </div>
+              {% endif %}
 
-                <!-- DELETE BUTTON -->
-                <a href="{{ url_for('delete_cut', cut_id=cut.id) }}"
-                   class="btn btn-delete"
-                   onclick="return confirm('Are you sure you want to delete this calculation?');">
-                   Delete
-                </a>
+              {% if cut.result and cut.result.rating is defined %}
+              <div class="cut-field">
+                <div class="cut-label">Pacing</div>
+                <div class="cut-value">{{ cut.result.rating|capitalize }}</div>
+              </div>
+              {% endif %}
+            </div>
 
-            </li>
-            <br>
-        {% endfor %}
-    </ul>
-{% else %}
-    <p>You have no saved calculations yet.</p>
-{% endif %}
+            <div class="cut-actions">
+              <a href="{{ url_for('delete_cut', cut_id=cut.id) }}"
+                 class="btn btn-delete"
+                 onclick="return confirm('Are you sure you want to delete this weight cut?');">
+                 Delete
+              </a>
+            </div>
+          </div>
+        </div>
+      {% endfor %}
 
-<br>
-<a href="{{ url_for('dashboard') }}" class="btn">Back to Dashboard</a>
+      {# then show the rest #}
+      {% for cut in cuts if not cut.is_active %}
+        <div class="cut-item">
+          <div class="cut-top">
+            <div class="cut-top-left">
+              <div class="cut-date">
+                {% if cut.timestamp %}
+                  {{ cut.timestamp.strftime('%d %b %Y') if cut.timestamp.strftime is defined else cut.timestamp }}
+                {% else %}
+                  Saved date not available
+                {% endif %}
+              </div>
+
+              {% if cut.status == "completed" %}
+                <span class="cut-badge cut-badge-completed">Completed</span>
+              {% endif %}
+            </div>
+          </div>
+
+          <div class="cut-body">
+            <div class="cut-row">
+              <div class="cut-field">
+                <div class="cut-label">Current Weight</div>
+                <div class="cut-value">{{ cut.current_weight }} kg</div>
+              </div>
+              <div class="cut-field">
+                <div class="cut-label">Target Weight</div>
+                <div class="cut-value">{{ cut.target_weight }} kg</div>
+              </div>
+            </div>
+
+            <div class="cut-row">
+              {% if cut.result and cut.result.weekly_loss_kg is defined %}
+              <div class="cut-field">
+                <div class="cut-label">Weekly Loss</div>
+                <div class="cut-value">{{ cut.result.weekly_loss_kg }} kg/week</div>
+              </div>
+              {% endif %}
+
+              {% if cut.result and cut.result.rating is defined %}
+              <div class="cut-field">
+                <div class="cut-label">Pacing</div>
+                <div class="cut-value">{{ cut.result.rating|capitalize }}</div>
+              </div>
+              {% endif %}
+            </div>
+
+            <div class="cut-actions">
+              <a href="{{ url_for('delete_cut', cut_id=cut.id) }}"
+                 class="btn btn-delete"
+                 onclick="return confirm('Are you sure you want to delete this weight cut?');">
+                 Delete
+              </a>
+            </div>
+          </div>
+        </div>
+      {% endfor %}
+
+    </div>
+  {% else %}
+    <div class="cuts-empty">
+      <h3>No saved cuts yet</h3>
+      <p>Run a calculation to create your first cut.</p>
+      <a href="{{ url_for('calculator') }}" class="btn">Go to Calculator</a>
+    </div>
+  {% endif %}
+</div>
 
 {% endblock %}
-</body>
-</html>

@@ -1,130 +1,251 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <title>Coach's View | BoxCut</title>
-    <link rel="icon" href="{{ url_for('static', filename='images/favicon.ico') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-
-<body>
-
 {% extends "base.html" %}
-
-{% block title %}Dashboard | BoxCut{% endblock %}
-
+{% block title %}Coach's View | BoxCut{% endblock %}
 {% block content %}
 
-<!-- FLASH MESSAGES -->
-{% with messages = get_flashed_messages(with_categories=true) %}
-  {% if messages %}
-    {% for category, message in messages %}
-      <div class="alert alert-{{ category }}">{{ message }}</div>
-    {% endfor %}
-  {% endif %}
-{% endwith %}
+<!-- ONE Angular wrapper for Line Graph and Bar Chart -->
+<div class="page-container" ng-app="boxcutApp" ng-controller="ProgressChartCtrl">
 
-<div class="dashboard-header">
-
-        <div class="account-chip">
-        <a href="{{ url_for('account_settings') }}">
-            <div class="account-info">
-                <span class="account-name">
-                    {{ user.get("name") or user.get("email") }}
-
-                </span>
-                <span class="account-role">
-                    {{ user.get("role") | capitalize }}
-                </span>
-            </div>
-        </a>
-
-        <a class="btn-logout btn-small btn-muted" href="{{ url_for('logout') }}">
-            Logout
-        </a>
+  <div class="dashboard-header">
+    <div>
+      <h2>Coach's View</h2>
+      {% if boxer %}
+        <p class="muted">Boxer: <span class="mono">{{ boxer.name }}</span></p>
+      {% endif %}
     </div>
-</div>
+    <a href="{{ url_for('coach_dashboard') }}" class="btn">Back</a>
+  </div>
 
-<div class="page-container">
+  <div class="card-box wide-card">
 
-    <!-- HEADER -->
-    <div class="dashboard-header">
-        <div>
-            <h2>Coach's View - Boxer Progress</h2>
-            {% if boxer %}
-                <p class="muted">Boxer: <span class="mono">{{ boxer.name }}</span></p>
-            {% endif %}
+    <h3 class="card-title">
+  <span class="card-icon card-icon-cut">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <circle cx="12" cy="12" r="9"></circle>
+      <circle cx="12" cy="12" r="3"></circle>
+      <path d="M12 3v3M21 12h-3M12 21v-3M3 12h3"></path>
+    </svg>
+  </span>
+  Latest Saved Cut
+</h3>
+
+    {% if latest_cut %}
+
+      {% if latest_cut.result %}
+        <div class="card-box banner banner-{{ latest_cut.result.rating }}" style="margin-bottom: 1rem;">
+          <div class="banner-header">
+            <span class="status-dot"></span>
+            <strong>{{ latest_cut.result.rating | capitalize }} Weight Cut</strong>
+          </div>
+          <p>{{ latest_cut.result.message }}</p>
         </div>
+      {% endif %}
 
-        <a href="{{ url_for('coach_dashboard') }}" class="btn">Back to Coach Dashboard</a>
-    </div>
-
-    {% if metrics and metrics.weekly_change is not none %}
-        <div class="summary-grid">
-            <div class="card-box summary-card">
-                <h4>Recent change</h4>
-                <p class="summary-value">{{ metrics.weekly_change }} kg</p>
-                <p class="muted">Last 7 days</p>
-            </div>
-
-            <div class="card-box summary-card">
-                <h4>Average daily change</h4>
-                <p class="summary-value">{{ metrics.avg_daily_change }} kg/day</p>
-                <p class="muted">Based on recent logs</p>
-            </div>
+      <div class="cut-row" style="margin-bottom: 0.85rem;">
+        <div class="cut-field">
+          <div class="cut-label">Starting Weight</div>
+          <div class="cut-value">{{ latest_cut.current_weight }} kg</div>
         </div>
-
-        <div class="card-box wide-card">
-            <h3>Projection</h3>
-            <p>Projected weight in 7 days: <strong>{{ metrics.projected_7d }} kg</strong></p>
-            <p class="muted">This is a straight-line estimate using recent logs.</p>
+        <div class="cut-field">
+          <div class="cut-label">Fighting Weight</div>
+          <div class="cut-value">{{ latest_cut.target_weight }} kg</div>
         </div>
+      </div>
+
+      <div class="cut-row">
+        <div class="cut-field">
+          <div class="cut-label">Days to fight</div>
+          <div class="cut-value">{{ latest_cut.days_to_fight }}</div>
+        </div>
+        <div class="cut-field">
+          <div class="cut-label">Status</div>
+          <div class="cut-value">{{ (latest_cut.status or "active") | capitalize }}</div>
+        </div>
+      </div>
+
     {% else %}
-        <div class="card-box empty-state">
-            <h3>Not enough data yet</h3>
-            <p>Once the boxer has a few weight logs, trends and projections will show here.</p>
-        </div>
+      <p class="muted">No saved cuts found.</p>
+    {% endif %}
+  </div>
+
+  {% if metrics and metrics.weekly_change is not none %}
+
+    <div class="summary-grid" style="margin-top: 1.25rem;">
+      <div class="card-box summary-card">
+        <h4>Recent change</h4>
+        <p class="summary-value">{{ metrics.weekly_change }} kg</p>
+      </div>
+
+      <div class="card-box summary-card">
+        <h4>Average daily change</h4>
+        <p class="summary-value">{{ metrics.avg_daily_change }} kg/day</p>
+      </div>
+    </div>
+
+    <div class="summary-grid" style="margin-top: 1rem;">
+      <div class="card-box summary-card">
+        <h4>Projected 7 days</h4>
+        <p class="summary-value">{{ metrics.projected_7d }} kg</p>
+      </div>
+
+      <div class="card-box summary-card">
+        <h4>Logging quality</h4>
+        <p class="summary-value">{{ metrics.consistency|capitalize }}</p>
+        {% if metrics.pace %}
+          <p class="muted">Cut Pacing: {{ metrics.pace|capitalize }}</p>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Weekly Weight Change Rate Bar Chart -->
+    <div class="card-box wide-card" style="margin-top: 1.25rem;">
+
+      <h3 class="card-title">
+          <span class="card-icon card-icon-rate">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M4 19V5"></path>
+                  <path d="M4 19H20"></path>
+                  <path d="M8 19v-6"></path>
+                  <path d="M12 19v-10"></path>
+                  <path d="M16 19v-3"></path>
+              </svg>
+          </span>
+          Weekly Rate (kg change)
+      </h3>
+        <p class="muted" style="margin-top: 0.25rem;">
+  Displays the total change in weight across each week.
+</p>
+
+        <br>
+
+      <p class="muted" style="margin-top: 0.25rem;">
+        Negative Value = Losing Weight
+
+        <p class="muted" style="margin-top: 0.25rem;">
+        Positive Value = Gaining Weight
+      </p>
+
+      <div class="chart-wrapper" style="height: 220px; margin-top: 0.75rem;">
+        <canvas
+          class="chart chart-bar"
+          chart-data="weeklyData"
+          chart-labels="weeklyLabels"
+          chart-series="weeklySeries"
+          chart-options="weeklyOptions">
+        </canvas>
+      </div>
+    </div>
+
+  {% else %}
+    <div class="card-box empty-state" style="margin-top: 1.25rem;">
+      <h3>Not enough data yet</h3>
+      <p>Once the boxer logs more weights, trends will appear.</p>
+    </div>
+  {% endif %}
+
+  <!-- Logs card + line chart underneath table -->
+  <div class="card-box wide-card" style="margin-top: 1.25rem;">
+
+    <h3 class="card-title">
+        <span class="card-icon card-icon-logs">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <rect x="6" y="4" width="12" height="16" rx="2"></rect>
+                <path d="M9 2h6v4H9z"></path>
+                <path d="M9 9h6"></path>
+                <path d="M9 13h6"></path>
+                <path d="M9 17h4"></path>
+            </svg>
+        </span>
+        Recent Weight Logs
+    </h3>
+
+    {% if trend_insight %}
+      <div class="insight-card insight-{{ trend_insight.tone }}" style="margin-bottom: 1rem;">
+        <strong>{{ trend_insight.label }}</strong>
+        <p class="muted">{{ trend_insight.message }}</p>
+      </div>
     {% endif %}
 
-    <div class="card-box wide-card">
-        <h3>Recent Weight Logs</h3>
-        {% if logs and logs|length > 0 %}
-            <table>
-                <tr>
-                    <th>Date</th>
-                    <th>Weight (kg)</th>
-                </tr>
-                {% for log in logs %}
-                <tr>
-                    <td>{{ log.timestamp.strftime('%Y-%m-%d %H:%M') if log.timestamp else '' }}</td>
-                    <td>{{ log.weight }}</td>
-                </tr>
-                {% endfor %}
-            </table>
-        {% else %}
-            <p>No logs available yet.</p>
-        {% endif %}
-    </div>
+    {% if logs and logs|length > 0 %}
+      <table class="simple-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Weight (kg)</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for log in logs %}
+            <tr>
+              <td>{{ log.timestamp.strftime('%Y-%m-%d %H:%M') if log.timestamp else '' }}</td>
+              <td>{{ log.weight }}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
 
-    <div class="card-box wide-card">
-        <h3>Latest Saved Cut</h3>
-        {% if latest_cut %}
-            <p><strong>Current:</strong> {{ latest_cut.current_weight }} kg</p>
-            <p><strong>Target:</strong> {{ latest_cut.target_weight }} kg</p>
-            <p><strong>Days to fight:</strong> {{ latest_cut.days_to_fight }}</p>
-            {% if latest_cut.result %}
-                <br>
-                <div class="card-box banner">
-                    <strong>{{ latest_cut.result.rating | capitalize }} Weight Cut</strong>
-                    <p>{{ latest_cut.result.message }}</p>
-                </div>
-            {% endif %}
-        {% else %}
-            <p>No saved cuts found for this boxer.</p>
-        {% endif %}
+      {% if metrics and metrics.weekly_change is not none %}
+        <hr class="soft-divider" style="margin: 1.25rem 0;">
+        <h3 class="card-title" style="margin-top: 0;">
+            Actual Progress vs Planned Progress
+        </h3>
+
+          <p class="muted" style="margin-top: 0.25rem;">
+          Compares actual weight progress with planned weight progress
+          </p>
+
+        <div class="chart-wrapper" style="height: 260px; margin-top: 0.75rem;">
+          <canvas
+            class="chart chart-line"
+            chart-data="data"
+            chart-labels="labels"
+            chart-series="series"
+            chart-options="options">
+          </canvas>
+        </div>
+      {% endif %}
+
+    {% else %}
+      <p class="muted">No logs available yet.</p>
+    {% endif %}
+  </div>
+
+{% if coach_adjustment %}
+    <div class="card-box wide-card" style="margin-top: 1.25rem;">
+
+     <h3 class="card-title">
+         <span class="card-icon card-icon-adjust">
+             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                 <path d="M12 20h9"></path>
+                 <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"></path>
+             </svg>
+         </span>
+         Coach Adjustment Recommendations
+     </h3>
+    <p class="muted">Based off Recent Weight Logs</p>
+
+      <div class="insight-card insight-{{ coach_adjustment.tone }}">
+        <strong>{{ coach_adjustment.label }}</strong>
+      </div>
+
+      <ul class="clean-list" style="margin-top: 0.75rem;">
+        {% for rec in coach_adjustment.recommendations %}
+          <li>{{ rec }}</li>
+        {% endfor %}
+      </ul>
     </div>
+  {% endif %}
 
 </div>
 
+<script src="https://ajax.googleapis.com/ajax/libs/angularjs/1.8.2/angular.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@2.9.4"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/angular-chart.js/1.1.1/angular-chart.min.js"></script>
+
+<script>
+  window.progressData = {{ progress_data | tojson }};
+  window.weeklyRateData = {{ weekly_rate | tojson }};
+</script>
+
+<script src="{{ url_for('static', filename='js/progress_chart.js') }}"></script>
+
 {% endblock %}
-</body>
-</html>

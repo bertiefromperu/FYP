@@ -14,36 +14,6 @@
 
 {% block content %}
 
-<!-- FLASH MESSAGES -->
-{% with messages = get_flashed_messages(with_categories=true) %}
-  {% if messages %}
-    {% for category, message in messages %}
-      <div class="alert alert-{{ category }}">{{ message }}</div>
-    {% endfor %}
-  {% endif %}
-{% endwith %}
-
-<div class="dashboard-header">
-
-        <div class="account-chip">
-        <a href="{{ url_for('account_settings') }}">
-            <div class="account-info">
-                <span class="account-name">
-                    {{ user.get("name") or user.get("email") }}
-
-                </span>
-                <span class="account-role">
-                    {{ user.get("role") | capitalize }}
-                </span>
-            </div>
-        </a>
-
-        <a class="btn-logout btn-small btn-muted" href="{{ url_for('logout') }}">
-            Logout
-        </a>
-    </div>
-</div>
-
 <!-- TOP TOGGLE -->
 <div class="toggle-wrapper">
     <div class="toggle-nav">
@@ -126,7 +96,6 @@
     <p>{{ active_cut.result.message }}</p>
 </div>
 
-
         <br>
         <br>
 
@@ -135,7 +104,18 @@
 
             <!-- Weight Cut Summary -->
             <div class="card-box summary-card">
-                <h4>Total Weight to Lose</h4>
+               <h4 class="card-title">
+                   <span class="card-icon card-icon-summary">
+                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                           <path d="M12 3a9 9 0 0 0-9 9h18a9 9 0 0 0-9-9z"></path>
+                           <path d="M12 12l3-3"></path>
+                           <circle cx="12" cy="12" r="1"></circle>
+                       </svg>
+                   </span>
+                   Total Weight to Lose
+               </h4>
+
+
                 <p class="summary-value">{{ weight_to_lose }} kg</p>
                 <p>Current: {{ active_cut.current_weight }} kg</p>
                 <p>Target: {{ active_cut.target_weight }} kg</p>
@@ -145,7 +125,21 @@
 
             <!-- CALORIES -->
             <div class="card-box summary-card">
-                <h4>Daily Calorie Intake</h4>
+
+                <h4 class="card-title">
+                    <span class="card-icon card-icon-calories">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M4 3v7"></path>
+                            <path d="M6 3v7"></path>
+                            <path d="M5 10v11"></path>
+                            <path d="M15 3v18"></path>
+                            <path d="M18 3v7a3 3 0 0 1-3 3h0"></path>
+                        </svg>
+                    </span>
+                    Daily Calorie Intake
+                </h4>
+
+
                 <p class="summary-value">{{ active_cut.result.daily_intake_kcal }} kcal</p>
                 <p>Maintenance: {{ active_cut.result.estimated_maintenance_kcal }} kcal</p>
                 <p>Daily Deficit: {{ active_cut.result.daily_deficit_kcal }} kcal</p>
@@ -155,7 +149,15 @@
 
         <!-- TRAINING -->
         <div class="card-box wide-card">
-            <h3>Training Recommendations</h3>
+
+        <h3 class="card-title">
+            <span class="card-icon card-icon-training">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+                </svg>
+            </span>
+            Training Recommendations
+        </h3>
 
             {% if training %}
                 <p><strong>Sessions per week:</strong> {{ training.sessions }}</p>
@@ -171,7 +173,15 @@
 
         <!-- RECOVERY -->
         <div class="card-box wide-card">
-            <h3>Recovery Guidelines</h3>
+
+        <h3 class="card-title">
+            <span class="card-icon card-icon-recovery">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 1 0-7.8 7.8l1 1L12 22l7.8-8.6 1-1a5.5 5.5 0 0 0 0-7.8z"></path>
+                </svg>
+            </span>
+            Recovery Guidelines
+        </h3>
 
             {% if recovery %}
                 <p><strong>Sleep:</strong> {{ recovery.sleep }}</p>
@@ -184,26 +194,47 @@
 
         <!-- NUTRITION -->
         <div class="card-box wide-card">
-            <h3>Daily Nutrition Breakdown</h3>
+
+        <h3 class="card-title">
+            <span class="card-icon card-icon-nutrition">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 7c-3-4-8-2-8 3 0 6 5 10 8 10s8-4 8-10c0-5-5-7-8-3z"></path>
+                    <path d="M13 3c0 2-2 3-3 3"></path>
+                </svg>
+            </span>
+            Daily Nutrition Breakdown
+        </h3>
+
+
+        {% if macros.strategy_label %}
+  <div class="macro-insight macro-insight-{{ ctx.metrics.pace if ctx and ctx.metrics else 'neutral' }}">
+    <div class="macro-insight-title">{{ macros.strategy_label }}</div>
+    <div class="macro-insight-subtitle">{{ macros.strategy_label2 }}</div>
+    <div class="macro-insight-text">{{ macros.strategy_message }}</div>
+  </div>
+{% endif %}
 
             {% if macros %}
                 <div class="macro-grid">
                     <div class="macro-card">
                         <h4>Protein</h4>
                         <p class="macro-value">{{ macros.protein }}g</p>
-                        <small>~2.2g per kg body weight</small>
+                        <small>~{{ macros.protein_per_kg }}g per kg body weight</small>
                     </div>
 
                     <div class="macro-card">
                         <h4>Carbohydrates</h4>
                         <p class="macro-value">{{ macros.carbs }}g</p>
-                        <small>~35% of daily calories</small>
+                        <small>~{{ macros.carb_ratio_pct }}% of daily calories</small>
+                        <br>
+                        <small>Adjusted to fuel training while maintaining deficit</small>
+
                     </div>
 
                     <div class="macro-card">
                         <h4>Fats</h4>
                         <p class="macro-value">{{ macros.fats }}g</p>
-                        <small>~25% of daily calories</small>
+                        <small>~{{ macros.fat_ratio_pct }}% of daily calories</small>
                     </div>
                 </div>
 
@@ -223,7 +254,16 @@
              ng-app="boxcutApp"
              ng-controller="ProgressChartCtrl">
 
-            <h3>Track Your Progress</h3>
+            <h3 class="card-title">
+                <span class="card-icon card-icon-progress">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <polyline points="3 17 9 11 13 15 21 7"></polyline>
+                        <polyline points="14 7 21 7 21 14"></polyline>
+                    </svg>
+                </span>
+                Track Your Progress
+            </h3>
+
             <p class="muted">Log your daily weight to track progress against your plan.</p>
 
 <!-- LOG WEIGHT FORM -->
@@ -234,6 +274,14 @@
             Log Weight
         </button>
     </form>
+
+        <!-- Trend Insights -->
+        {% if trend_insight %}
+            <div class="insight-card insight-{{ trend_insight.tone }}">
+                <strong>{{ trend_insight.label }}</strong>
+                <p class="muted" style="margin-top: 0.35rem;">{{ trend_insight.message }}</p>
+            </div>
+        {% endif %}
 
     <!-- WEIGHT LOG TABLE -->
     {% if weight_logs and weight_logs|length > 0 %}
@@ -251,16 +299,9 @@
         <td>{{ log.weight }}</td>
 
         <td style="text-align: right;">
-            <form
-                method="POST"
-                action="{{ url_for('delete_weight', log_id=log.id) }}"
-                style="display: inline;"
-            >
-                <button type="submit" class="btn btn-muted btn-delete" onclick="return confirm('Delete this weight log?')"
-                >
-                    Delete
-                </button>
-            </form>
+           <a href="{{ url_for('delete_weight_log', log_id=log.id) }}" class="btn btn-delete" onclick="return confirm('Delete this weight log?');">
+               Delete
+           </a>
         </td>
     </tr>
     {% endfor %}
@@ -290,6 +331,21 @@
 
 </div>
 
+</div>
+
+<div class="cut-action-row">
+<form method="POST"
+          action="{{ url_for('complete_cut', cut_id=active_cut.id) }}"
+          onsubmit="return confirm('Are you sure you want to complete this weight cut?');">
+        <button type="submit" class="btn btn-small btn-muted">
+            Complete Weight Cut
+        </button>
+    </form>
+
+    <a class="btn btn-small"
+       href="{{ url_for('saved_cuts') }}">
+        View All Weight Cuts
+    </a>
 </div>
 
     {% else %}

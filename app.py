@@ -1,8 +1,10 @@
 # FLASK SETUP
 import os
-from flask import Flask, request, render_template, redirect, url_for, session, flash
+from flask import Flask, request, render_template, redirect, url_for, session, flash, jsonify
+import uuid
 from datetime import datetime
 from datetime import timedelta
+from services.openai_coach import classify_question, answer_as_coach
 
 # FIREBASE SETUP (ADMIN + AUTH)
 import firebase_admin
@@ -28,6 +30,8 @@ db = firestore.client()
 firebase = pyrebase.initialize_app(firebase_config)
 auth = firebase.auth()
 
+# Allows one ongoing conversation per user
+AI_CHAT_ID = "default"
 
 # HELPER: SIMPLE LOGIN CHECK
 def login_required():
@@ -43,7 +47,6 @@ def get_user_profile(uid):
 
 
 def require_role(required_role):
-    """Returns True if the logged-in user matches the required_role."""
     if not login_required():
         return False
 
@@ -61,9 +64,7 @@ def require_role(required_role):
 
     return True
 
-
 def find_user_by_email(email):
-    """Return (uid, profile_dict) for the first matching user email, else (None, None)."""
     matches = db.collection("users").where("email", "==", email).limit(1).get()
     if not matches:
         return None, None
@@ -136,20 +137,106 @@ def prepare_graph_data(weight_logs, projected_weight=None):
         "projected_7d": projected_weight
     }
 
+# COACH RECOMMENDATIONS (aligned with trend banner)
+def generate_coach_recommendations(metrics, latest_cut, trend_insight=None):
+    if not metrics or not latest_cut:
+        return None
+
+    recommendations = []
+    tone = "neutral"
+    label = "Monitor"
+
+    pace = metrics.get("pace")
+    projected = metrics.get("projected_7d")
+    target = latest_cut.get("target_weight")
+    consistency = metrics.get("consistency")
+    weekly_change = metrics.get("weekly_change")
+    avg_daily = metrics.get("avg_daily_change")
+
+    # If trend banner exists, use it as the "source of truth" for top-level state
+    banner_label = (trend_insight or {}).get("label", "").lower()
+    banner_tone = (trend_insight or {}).get("tone", None)
+
+    # 1) Data quality first (match banner)
+    if consistency in ("low", "medium") or "not enough data" in banner_label or "data quality" in banner_label:
+        label = "Improve Data Consistency"
+        tone = "warning" if consistency == "low" else "info"
+        recommendations.append("Aim for 4–7 weigh-ins per week (same time each day if possible).")
+        recommendations.append("Avoid changing training load aggressively until the trend is clearer.")
+        recommendations.append("Reassess pacing once the next few logs come in.")
+        return {"label": label, "tone": tone, "recommendations": recommendations}
+
+    # 2) If banner says aggressive, coach card must follow (no 'On Track' here)
+    if "aggressive" in banner_label or pace == "aggressive" or (weekly_change is not None and weekly_change < -1.2):
+        label = "High Fatigue Risk"
+        tone = "danger" if banner_tone else "danger"
+        recommendations.append("Reduce conditioning volume by 10–20% this week.")
+        recommendations.append("Keep sparring sharp but cap overall intensity to protect recovery.")
+        recommendations.append("Push carbs around training and prioritise hydration.")
+        recommendations.append("If performance dips, hold the deficit steady for 2–3 days.")
+        return {"label": label, "tone": tone, "recommendations": recommendations}
+
+    # 3) If banner says trending up, coach focuses on compliance + water swings
+    if "trending up" in banner_label or metrics.get("trend") == "gaining":
+        label = "Weight Trending Up"
+        tone = "warning"
+        recommendations.append("Check sodium/carb swings and late meals (water can mask fat loss).")
+        recommendations.append("Keep steps/cardio consistent for 3–4 days before making big changes.")
+        recommendations.append("If trend continues, adjust deficit slightly (5–8%) or add light LISS.")
+        return {"label": label, "tone": tone, "recommendations": recommendations}
+
+    # 4) Slow pace: only escalate if projected suggests risk
+    if "slow" in banner_label or pace == "slow":
+        label = "Slow Pace"
+        tone = "info"
+        recommendations.append("Maintain training quality and tighten day-to-day consistency.")
+        recommendations.append("If weigh-in is approaching, consider a small deficit increase (5%) or extra light cardio.")
+        if projected and target and projected > target:
+            recommendations.append("Projection suggests the boxer may fall behind if nothing changes.")
+            tone = "warning"
+        return {"label": label, "tone": tone, "recommendations": recommendations}
+
+    # 5) Plateau (only if banner didn't already call something else)
+    if avg_daily is not None and abs(avg_daily) < 0.03:
+        label = "Potential Plateau"
+        tone = "warning"
+        recommendations.append("Add one light conditioning session or increase daily steps slightly.")
+        recommendations.append("Consider a short 5% calorie reduction, then reassess after 3–4 logs.")
+        recommendations.append("Keep recovery high to avoid compensating with fatigue eating.")
+        return {"label": label, "tone": tone, "recommendations": recommendations}
+
+    # 6) On track (only if banner is also effectively 'on track')
+    label = "On Track"
+    tone = "positive"
+    recommendations.append("Maintain current training intensity and recovery routine.")
+    recommendations.append("Keep nutrition consistent, avoid unnecessary changes.")
+    recommendations.append("Start taper planning about 7 days out.")
+    return {"label": label, "tone": tone, "recommendations": recommendations}
+
 
 def get_boxer_dashboard_context(uid):
     profile = get_user_profile(uid) or {}
 
-    # Latest 7 weight logs (newest first)
+    active_cut = get_active_weight_cut(uid)
+    active_cut_id = active_cut["id"] if active_cut else None
+
+    # Latest 7 weight logs for the ACTIVE cut (newest first)
+    logs_query = db.collection("users").document(uid).collection("weight_logs")
+    if active_cut_id:
+        logs_query = logs_query.where("cut_id", "==", active_cut_id)
+
     logs_ref = (
-        db.collection("users").document(uid).collection("weight_logs")
+        logs_query
         .order_by("timestamp", direction=firestore.Query.DESCENDING)
         .limit(7)
         .stream()
     )
-    weight_logs = [doc.to_dict() for doc in logs_ref]
 
-
+    weight_logs = []
+    for doc in logs_ref:
+        d = doc.to_dict() or {}
+        d["id"] = doc.id
+        weight_logs.append(d)
 
     # Advanced Metrics (Weight log progress calculations)
     metrics = {
@@ -180,11 +267,12 @@ def get_boxer_dashboard_context(uid):
         if not days:
             days = max(len(weight_logs) - 1, 1)
 
+        # Calculations for Weight Log Progress Trends
         change = newest - oldest
         avg_daily = change / days
         projected = newest + (avg_daily * 7)
 
-        # IMPORTANT: update existing metrics (do NOT overwrite and lose keys)
+        # Weight Log Progress Trends (only available on Coach's side)
         metrics.update({
             "weekly_change": round(change, 2),
             "avg_daily_change": round(avg_daily, 3),
@@ -209,13 +297,17 @@ def get_boxer_dashboard_context(uid):
     linked_ref = db.collection("users").document(uid).collection("coaches").stream()
     linked_coaches = [{"coach_uid": doc.id, **doc.to_dict()} for doc in linked_ref]
 
+
+    trend_insight = build_trend_interpretation(metrics, role="boxer")
+
     return {
         "profile": profile,
         "metrics": metrics,
         "graph_data": graph_data,
         "weight_logs": weight_logs,
         "coach_requests": coach_requests,
-        "linked_coaches": linked_coaches
+        "linked_coaches": linked_coaches,
+        "trend_insight": trend_insight
     }
 
 
@@ -248,6 +340,21 @@ def build_planned_series(start_weight, target_weight, days):
         for d in range(days + 1)
     ]
 
+# ENSURES USER EXISTS WITHIN EVERY TEMPLATE
+@app.context_processor
+def inject_user():
+    uid = session.get("user")
+    if not uid:
+        return {"user": None}
+
+    try:
+        doc = db.collection("users").document(uid).get()
+        if doc.exists:
+            return {"user": doc.to_dict()}
+    except Exception:
+        pass
+
+    return {"user": None}
 
 # LANDING PAGE (INDEX)
 @app.route('/')
@@ -359,6 +466,7 @@ def dashboard():
     macros = None
     training = None
     recovery = None
+    fight_date = None
 
     if active_cut:
         try:
@@ -366,25 +474,41 @@ def dashboard():
                 float(active_cut["current_weight"]) - float(active_cut["target_weight"]),
                 2
             )
-
-            calories = active_cut.get("result", {}).get("daily_intake_kcal")
-            if calories:
-                macros = calculate_macros(int(calories))
-
-            training = training_recommendations(weight_to_lose)
-            recovery = recovery_recommendations()
-
+            # avoids negative values if someone enters a higher target than current
+            weight_to_lose = max(weight_to_lose, 0)
         except Exception:
-            pass
+            weight_to_lose = None
 
-        fight_date = None
+        # Training + recovery should not depend on macros
+        if weight_to_lose is not None:
+            training = training_recommendations(weight_to_lose)
 
-        if active_cut:
-            created_at = active_cut.get("timestamp")
-            days = active_cut.get("days_to_fight")
+        recovery = recovery_recommendations()
 
-            if created_at and days is not None:
-                fight_date = (created_at + timedelta(days=int(days))).strftime("%d %b %Y")
+        # Macros
+        calories = active_cut.get("result", {}).get("daily_intake_kcal")
+
+        if calories:
+            try:
+                pace = ctx.get("metrics", {}).get("pace")
+
+                macros = calculate_macros(
+                    int(calories),
+                    float(active_cut.get("current_weight")),
+                    pace
+                )
+
+            except (TypeError, ValueError):
+                macros = None
+
+        # Fight date (FIXED: was never being set, so UI could show blank)
+        created_at = active_cut.get("timestamp")
+        days_to_fight = active_cut.get("days_to_fight")
+        if created_at and days_to_fight is not None:
+            try:
+                fight_date = (created_at + timedelta(days=int(days_to_fight))).strftime("%d %b %Y")
+            except Exception:
+                fight_date = None
 
     # PROGRESS DATA FOR GRAPH
     progress_data = {
@@ -393,28 +517,41 @@ def dashboard():
         "planned": []
     }
 
-    if active_cut:
+    if active_cut and active_cut.get("id"):
+        active_cut_id = active_cut["id"]
+
         start_weight = float(active_cut["current_weight"])
         target_weight = float(active_cut["target_weight"])
         days = int(active_cut.get("days_to_fight", 0))
 
         progress_data["labels"] = [f"Day {i}" for i in range(days + 1)]
-        progress_data["planned"] = build_planned_series(
-            start_weight,
-            target_weight,
-            days
+        progress_data["planned"] = build_planned_series(start_weight, target_weight, days)
+
+        # Query logs for THIS active cut only, ordered newest -> oldest (uses your existing index)
+        logs_stream = (
+            db.collection("users").document(uid)
+              .collection("weight_logs")
+              .where("cut_id", "==", active_cut_id)
+              .order_by("timestamp", direction=firestore.Query.DESCENDING)
+              .stream()
         )
 
-        logs_ref = (
-            db.collection("users")
-            .document(uid)
-            .collection("weight_logs")
-            .order_by("timestamp", direction=firestore.Query.ASCENDING)
-            .stream()
-        )
+        # Convert to list once, then reverse so chart shows oldest -> newest
+        logs_docs = list(logs_stream)
+        logs_docs.reverse()
 
-        actual_weights = [float(doc.to_dict()["weight"]) for doc in logs_ref]
+        actual_weights = []
+        for doc in logs_docs:
+            data = doc.to_dict() or {}
+            w = data.get("weight")
+            if w is None:
+                continue
+            try:
+                actual_weights.append(float(w))
+            except (TypeError, ValueError):
+                continue
 
+        # Pad with None so your JS graph doesn't break
         while len(actual_weights) < len(progress_data["labels"]):
             actual_weights.append(None)
 
@@ -481,13 +618,16 @@ def calculate():
                 "status": "completed",
                 "completed_at": firestore.SERVER_TIMESTAMP
             })
+            try:
+                db.collection("users").document(uid).update({"active_cut_id": None})
+            except Exception:
+                pass
         except Exception:
             pass
 
-    db.collection("users").document(uid).collection("calculations").add({
+    doc_ref, _ = db.collection("users").document(uid).collection("calculations").add({
         "current_weight": current_weight,
         "target_weight": target_weight,
-        "gender": gender,
         "days_to_fight": days_to_fight,
         "result": result,
         "timestamp": datetime.now(),
@@ -495,6 +635,12 @@ def calculate():
         "created_at": firestore.SERVER_TIMESTAMP,
         "completed_at": None
     })
+
+    # Active cut mode applies immediately
+    try:
+        db.collection("users").document(uid).update({"active_cut_id": doc_ref.id})
+    except Exception:
+        pass
 
     ctx = get_boxer_dashboard_context(uid)
     ctx['result'] = result
@@ -536,16 +682,52 @@ def weight_cut_calculator(current, target, days):
         "message": message
     }
 
-# MACRO CALCULATIONS
-def calculate_macros(calories):
-    protein_g = round(2.2 * 67)
-    fat_g = round((calories * 0.25) / 9)
+# MACRO CALCULATIONS (dynamic macro calculations, that adjust based off of cut pace)
+def calculate_macros(calories, target_weight, pace=None):
+
+    # Default science-based ranges
+    protein_per_kg = 2.2
+    fat_ratio = 0.30
+    strategy_label = "Nutrition Adjustments Based from Cut Pace"
+    strategy_label2 = "Balanced Cut:"
+    strategy_message = "Macros are balanced for steady fat loss and performance maintenance."
+
+    # Adjust based on cut pace
+    if pace == "aggressive":
+        protein_per_kg = 2.4
+        fat_ratio = 0.30
+        strategy_label = "Nutrition Adjustments Based from Cut Pace"
+        strategy_label2 = "High Protein Preservation Phase:"
+        strategy_message = (
+            "Protein has been increased to help preserve lean mass during a rapid weight cut. "
+            "Monitor fatigue and recovery closely."
+        )
+
+    elif pace == "slow":
+        protein_per_kg = 2.0
+        fat_ratio = 0.35
+        strategy_label = "Nutrition Adjustments Based from Cut Pace"
+        strategy_label2 = "Gradual Cut Phase:"
+        strategy_message = (
+            "Macros support a slower rate of weight loss, prioritising training performance and hormonal balance."
+        )
+
+    # Calculate grams
+    protein_g = round(protein_per_kg * target_weight)
+    fat_g = round((calories * fat_ratio) / 9)
     carbs_g = round((calories - (protein_g * 4 + fat_g * 9)) / 4)
 
     return {
         "protein": protein_g,
         "carbs": carbs_g,
-        "fats": fat_g
+        "fats": fat_g,
+        "strategy_label": strategy_label,
+        "strategy_label2": strategy_label2,
+        "strategy_message": strategy_message,
+        "protein_per_kg": protein_per_kg,
+        "fat_ratio_pct": int(fat_ratio * 100),
+        "carb_ratio_pct": round((carbs_g * 4 / calories) * 100)
+
     }
 
 
@@ -560,7 +742,7 @@ def recovery_recommendations():
     return {
         "sleep": "7–9 hours",
         "rest_days": "1–2",
-        "mobility": "daily mobility work"
+        "mobility": "Daily mobility work"
     }
 
 
@@ -573,9 +755,13 @@ def log_weight():
     uid = session['user']
     weight = float(request.form['weight'])
 
+    active_cut = get_active_weight_cut(uid)
+    cut_id = active_cut["id"] if active_cut else None
+
     db.collection("users").document(uid).collection("weight_logs").add({
         "weight": weight,
-        "timestamp": datetime.now()
+        "timestamp": datetime.now(),
+        "cut_id": cut_id
     })
 
     flash("Weight logged successfully.", "success")
@@ -584,25 +770,34 @@ def log_weight():
 
 
 # DELETE WEIGHT LOG ITEM
-@app.route('/delete_weight/<log_id>')
-def delete_weight(log_id):
-
+@app.route('/delete_weight_log/<log_id>')
+def delete_weight_log(log_id):
     if not login_required():
         return redirect(url_for('login'))
 
     uid = session['user']
+
+    # delete the log
     db.collection("users").document(uid).collection("weight_logs").document(log_id).delete()
 
-    return redirect(url_for('log_weight'))
+    flash("Weight log deleted.", "info")
+
+    # go back to where the user came from, fallback to dashboard
+    return redirect(request.referrer or url_for('dashboard'))
 
 
-# VIEW SAVED WEIGHT CUT CALCULATIONS
+# VIEW COMPLETED AND CURRENT WEIGHT CUTS
 @app.route('/saved_cuts')
 def saved_cuts():
     if not login_required():
         return redirect(url_for('login'))
 
     uid = session['user']
+
+    # get active cut id from user doc
+    user_doc = db.collection("users").document(uid).get()
+    user_data = user_doc.to_dict() if user_doc.exists else {}
+    active_cut_id = user_data.get("active_cut_id")
 
     cuts_ref = db.collection("users").document(uid).collection("calculations")
     cuts = cuts_ref.order_by("timestamp", direction=firestore.Query.DESCENDING).stream()
@@ -611,25 +806,48 @@ def saved_cuts():
     for c in cuts:
         cut = c.to_dict()
         cut['id'] = c.id
+
+        # label active cut (support pointer + status fallback)
+        is_active_by_pointer = (c.id == active_cut_id)
+        is_active_by_status = (cut.get("status") == "active")
+        cut['is_active'] = is_active_by_pointer or is_active_by_status
+
+        # keep status consistent even if older docs don’t have it yet
+        cut['status'] = cut.get("status") or ("active" if cut['is_active'] else "saved")
+
         saved.append(cut)
 
     return render_template("saved_cuts.html", cuts=saved)
 
 
-# DELETE SAVED WEIGHT CUT
+# DELETE SAVED CUT FUNCTION
 @app.route('/delete_cut/<cut_id>')
 def delete_cut(cut_id):
     if not login_required():
         return redirect(url_for('login'))
 
     uid = session['user']
-    db.collection("users").document(uid).collection("calculations").document(cut_id).delete()
+    user_ref = db.collection("users").document(uid)
+    cut_ref = user_ref.collection("calculations").document(cut_id)
+
+    # If this cut is active, clear active_cut_id
+    user_doc = user_ref.get()
+    user_data = user_doc.to_dict() if user_doc.exists else {}
+    if user_data.get("active_cut_id") == cut_id:
+        user_ref.update({"active_cut_id": None})
+
+    # Delete associated weight logs (if you are storing them under user/weight_logs with cut_id)
+    logs = user_ref.collection("weight_logs").where("cut_id", "==", cut_id).stream()
+    for log in logs:
+        log.reference.delete()
+
+    # Delete the cut
+    cut_ref.delete()
 
     flash("Saved weight cut deleted successfully.", "info")
     return redirect(url_for('saved_cuts'))
 
-
-# BOXER: VIEW COACH REQUESTS (OPTIONAL PAGE)
+# BOXER: VIEW COACH REQUESTS
 @app.route('/boxer/coach_requests')
 def boxer_coach_requests():
     if not require_role("boxer"):
@@ -708,8 +926,7 @@ def coach_dashboard():
     return render_template("coach_dashboard.html", user=profile, boxers=boxers)
 
 
-# COACH: REQUEST LINK BY BOXER EMAIL
-# COACH: REQUEST LINK BY BOXER EMAIL (ACTION ONLY)
+# COACH REQUESTS TO LINK WITH BOXER
 @app.route('/coach/request_link', methods=['POST'])
 def coach_request_link():
     if not require_role("coach"):
@@ -745,7 +962,6 @@ def coach_request_link():
     return redirect(url_for("coach_dashboard"))
 
 
-
 # COACH: VIEW BOXER PROGRESS
 @app.route('/coach/boxer/<boxer_uid>')
 def coach_view_boxer(boxer_uid):
@@ -761,46 +977,212 @@ def coach_view_boxer(boxer_uid):
 
     boxer_profile = get_user_profile(boxer_uid) or {}
 
+    active_cut = get_active_weight_cut(boxer_uid)
+    active_cut_id = active_cut["id"] if active_cut else None
+
+    logs_query = db.collection("users").document(boxer_uid).collection("weight_logs")
+    if active_cut_id:
+        logs_query = logs_query.where("cut_id", "==", active_cut_id)
+
     logs_ref = (
-        db.collection("users").document(boxer_uid).collection("weight_logs")
+        logs_query
         .order_by("timestamp", direction=firestore.Query.DESCENDING)
         .limit(14)
         .stream()
     )
     logs = [{"id": doc.id, **doc.to_dict()} for doc in logs_ref]
 
-    cuts_ref = (
-        db.collection("users").document(boxer_uid).collection("calculations")
-        .order_by("timestamp", direction=firestore.Query.DESCENDING)
-        .limit(1)
-        .stream()
-    )
-    cuts = [doc.to_dict() for doc in cuts_ref]
-    latest_cut = cuts[0] if cuts else None
+    latest_cut = active_cut
 
     metrics_ctx = get_boxer_dashboard_context(boxer_uid)
     metrics = metrics_ctx.get("metrics")
+    coach_adjustment = generate_coach_recommendations(metrics, latest_cut)
 
-    return render_template("coach_boxer_view.html", boxer=boxer_profile, user=get_current_user(), logs=logs, latest_cut=latest_cut,metrics=metrics)
+    trend_insight = build_trend_interpretation(metrics, role="coach")
+
+    # CHART DATA
+    # (1) Planned vs Actual (line graph)
+    # (2) Weekly Weight Change Rate (bar chart)
+    progress_data = {"labels": [], "actual": [], "planned": []}
+    weekly_rate = {"labels": [], "values": []}
+
+    if active_cut and active_cut_id:
+        try:
+            start_weight = float(active_cut["current_weight"])
+            target_weight = float(active_cut["target_weight"])
+            days = int(active_cut.get("days_to_fight", 0))
+
+            # Labels + planned series (same as boxer dashboard)
+            progress_data["labels"] = [f"Day {i}" for i in range(days + 1)]
+            progress_data["planned"] = build_planned_series(start_weight, target_weight, days)
+
+            logs_stream = (
+                db.collection("users").document(boxer_uid)
+                  .collection("weight_logs")
+                  .where("cut_id", "==", active_cut_id)
+                  .order_by("timestamp", direction=firestore.Query.DESCENDING)
+                  .stream()
+            )
+
+            logs_docs = list(logs_stream)
+            logs_docs.reverse()
+
+            actual_weights = []
+            for doc in logs_docs:
+                data = doc.to_dict() or {}
+                w = data.get("weight")
+                if w is None:
+                    continue
+                try:
+                    actual_weights.append(float(w))
+                except (TypeError, ValueError):
+                    continue
+
+            while len(actual_weights) < len(progress_data["labels"]):
+                actual_weights.append(None)
+
+
+            actual_weights = actual_weights[:len(progress_data["labels"])]
+
+            progress_data["actual"] = actual_weights
+
+            # WEEKLY RATE (bar chart)
+            num_weeks = max((days + 6) // 7, 1)   # 1..N weeks based on camp length
+            weekly_rate["labels"] = [f"Week {i}" for i in range(1, num_weeks + 1)]
+            weekly_rate["values"] = [0] * num_weeks
+
+            clean_weights = [w for w in actual_weights if w is not None]
+
+            if len(clean_weights) >= 2:
+                # chunk into weeks (7 logs per chunk)
+                week_chunks = [clean_weights[i:i+7] for i in range(0, len(clean_weights), 7)]
+
+                for i, wk in enumerate(week_chunks):
+                    if i >= num_weeks:
+                        break
+
+                    # If only 1 log in that week, show 0 change
+                    if len(wk) < 2:
+                        weekly_rate["values"][i] = 0
+                    else:
+                        weekly_rate["values"][i] = round(wk[-1] - wk[0], 2)
+
+        except Exception:
+            pass
+
+    return render_template(
+        "coach_boxer_view.html",
+        boxer=boxer_profile,
+        user=get_current_user(),
+        logs=logs,
+        latest_cut=latest_cut,
+        metrics=metrics,
+        trend_insight=trend_insight,
+        coach_adjustment=coach_adjustment,
+        progress_data=progress_data,
+        weekly_rate=weekly_rate
+    )
 
 # HELPER: ENFORCE ONE ACTIVE CUT
 def get_active_weight_cut(uid):
-    cuts = (
-        db.collection("users")
-        .document(uid)
-        .collection("calculations")
-        .where("status", "==", "active")
-        .limit(1)
-        .stream()
-    )
+    profile = get_user_profile(uid) or {}
+    active_cut_id = profile.get("active_cut_id")
 
-    for doc in cuts:
-        data = doc.to_dict()
-        data["id"] = doc.id
-        return data
+    if active_cut_id:
+        doc = (
+            db.collection("users")
+            .document(uid)
+            .collection("calculations")
+            .document(active_cut_id)
+            .get()
+        )
+        if doc.exists:
+            data = doc.to_dict()
+            data["id"] = doc.id
+            # if something went out of sync, fix it quietly
+            if data.get("status") != "active":
+                try:
+                    db.collection("users").document(uid).update({"active_cut_id": None})
+                except Exception:
+                    pass
+            else:
+                return data
 
-    return None
+    # fallback
+    return _get_active_weight_cut_legacy(uid)
 
+# Trend interpretation (both Boxer and Coach accounts)
+def build_trend_interpretation(metrics, role="boxer"):
+    if not metrics:
+        return None
+
+    consistency = metrics.get("consistency")
+    trend = metrics.get("trend")
+    pace = metrics.get("pace")
+    weekly_change = metrics.get("weekly_change")
+    avg_daily = metrics.get("avg_daily_change")
+
+    # Not enough data / low quality first
+    if consistency == "low" or trend == "insufficient_data":
+        return {
+            "tone": "info",
+            "label": "Not enough data yet",
+            "message": "Log weight a few more times to make trends and projections reliable."
+        }
+
+    if consistency == "medium":
+        return {
+            "tone": "info",
+            "label": "Data quality: Medium",
+            "message": "Logging is a bit inconsistent. Daily logs will make trends more accurate."
+        }
+
+    # Consistency high: now interpret pace + trend
+    if pace == "aggressive":
+        return {
+            "tone": "warning" if role == "boxer" else "danger",
+            "label": "Aggressive pace",
+            "message": "Your rate of change is quite fast. Keep an eye on recovery, hydration, and energy levels. Consult with coach." if role == "boxer"
+                       else "Rate of change is fast. Keep an eye on recovery and consider adjusting the plan if needed."
+        }
+
+    if pace == "slow":
+        return {
+            "tone": "info",
+            "label": "Slow pace",
+            "message": "Progress is gradual. If you’re close to weigh-in, you may need more consistency." if role == "boxer"
+                       else "Progress is slow. If weigh-in is close, consider whether adjustments are needed."
+        }
+
+    # Trend direction
+    if trend == "gaining":
+        return {
+            "tone": "warning",
+            "label": "Weight trending up",
+            "message": "Your recent logs are moving up. This can happen with food/salt/water swings, but keep tracking closely." if role == "boxer"
+                       else "Recent logs are trending up. Could be water swings, but worth monitoring closely."
+        }
+
+    if trend == "maintaining":
+        return {
+            "tone": "info",
+            "label": "Holding steady",
+            "message": "Your weight is fairly stable lately. Keep logging and the plan will stay accurate."
+        }
+
+    # Default (cutting + moderate pace etc.)
+    if weekly_change is not None and avg_daily is not None:
+        return {
+            "tone": "info",
+            "label": "On track",
+            "message": f"Trend looks positive. Average change is {avg_daily} kg/day (about {weekly_change} kg over the recent window)."
+        }
+
+    return {
+        "tone": "info",
+        "label": "On track",
+        "message": "Trend looks positive. Keep logging consistently to stay accurate."
+    }
 
 # COMPLETE BOXER WEIGHT CUT
 @app.route("/complete_cut/<cut_id>", methods=["POST"])
@@ -817,6 +1199,12 @@ def complete_cut(cut_id):
           "status": "completed",
           "completed_at": firestore.SERVER_TIMESTAMP
       })
+
+    # Clear active cut pointer
+    try:
+        db.collection("users").document(uid).update({"active_cut_id": None})
+    except Exception:
+        pass
 
     flash("Weight cut completed. You can now start a new one.", "success")
     return redirect(url_for("dashboard"))
@@ -845,6 +1233,327 @@ def account_settings():
         return redirect(url_for("account_settings"))
 
     return render_template("account.html", user=user)
+
+# HELPER: USES CONTEXT FROM BOXERS ACTIVE CUT FOR A SMARTER AI
+def build_ai_boxer_context(uid):
+
+    user_profile = get_user_profile(uid) or {}
+    role = user_profile.get("role", "boxer")
+
+    active_cut = get_active_weight_cut(uid)
+
+    # Reuses dashboard context because it already:
+    # - scopes logs to the active cut
+    # - calculates metrics (pace, weekly_change, projections, consistency)
+    dash_ctx = get_boxer_dashboard_context(uid)
+    metrics = dash_ctx.get("metrics") or {}
+    logs = dash_ctx.get("weight_logs") or []
+    trend_insight = dash_ctx.get("trend_insight") or {}
+
+    latest_weight = None
+    latest_log_date = None
+    if logs:
+        latest_weight = logs[0].get("weight")
+        ts = logs[0].get("timestamp")
+        if ts:
+            try:
+                latest_log_date = ts.strftime("%d %b %Y")
+            except Exception:
+                latest_log_date = None
+
+    # Fight / weigh-in date (based on existing cut timestamp + days_to_fight)
+    weigh_in_date = None
+    if active_cut:
+        created_at = active_cut.get("timestamp")
+        days_to_fight = active_cut.get("days_to_fight")
+        if created_at and days_to_fight is not None:
+            try:
+                weigh_in_date = (created_at + timedelta(days=int(days_to_fight))).strftime("%d %b %Y")
+            except Exception:
+                weigh_in_date = None
+
+    # Dynamic macros (same as dashboard)
+    macros = None
+    calories = None
+    if active_cut:
+        calories = active_cut.get("result", {}).get("daily_intake_kcal")
+
+        if calories and active_cut.get("current_weight") is not None:
+            try:
+                pace = metrics.get("pace")
+                macros = calculate_macros(
+                    int(calories),
+                    float(active_cut.get("current_weight")),
+                    pace
+                )
+            except Exception:
+                macros = None
+
+    # Context pack (keep it short so prompts stay stable)
+    context = {
+        "role": role,
+        "active_cut": bool(active_cut),
+        "latest_weight": latest_weight,
+        "latest_log_date": latest_log_date,
+        "current_weight_at_cut_start": active_cut.get("current_weight") if active_cut else None,
+        "target_weight": active_cut.get("target_weight") if active_cut else None,
+        "weigh_in_date": weigh_in_date,
+        "days_to_fight": active_cut.get("days_to_fight") if active_cut else None,
+        "calories_target": calories,
+        "macros_g": {
+            "protein": macros.get("protein"),
+            "carbs": macros.get("carbs"),
+            "fats": macros.get("fats"),
+        } if macros else None,
+        "metrics": {
+            "weekly_change": metrics.get("weekly_change"),
+            "avg_daily_change": metrics.get("avg_daily_change"),
+            "projected_7d": metrics.get("projected_7d"),
+            "pace": metrics.get("pace"),
+            "consistency": metrics.get("consistency"),
+            "trend": metrics.get("trend"),
+        },
+        "trend_banner": {
+            "label": trend_insight.get("label"),
+            "message": trend_insight.get("message"),
+            "tone": trend_insight.get("tone"),
+        } if trend_insight else None,
+        "notes_for_ai": (
+            "If active_cut is false or latest_weight is missing, ask the user to set up a cut / log weight. "
+            "Do not guess missing numbers."
+        ),
+    }
+
+    # Readable text block (simple + stable)
+    lines = []
+    lines.append(f"Role: {context['role']}")
+    lines.append(f"Active cut: {context['active_cut']}")
+    lines.append(f"Latest weight: {context['latest_weight']} (logged: {context['latest_log_date']})")
+    lines.append(f"Cut start weight: {context['current_weight_at_cut_start']}")
+    lines.append(f"Target weight: {context['target_weight']}")
+    lines.append(f"Weigh-in date: {context['weigh_in_date']} (days to fight: {context['days_to_fight']})")
+    lines.append(f"Calories target: {context['calories_target']}")
+    if context["macros_g"]:
+        m = context["macros_g"]
+        lines.append(f"Macros (g): protein {m['protein']}, carbs {m['carbs']}, fats {m['fats']}")
+    met = context["metrics"]
+    lines.append(
+        f"Metrics: weekly_change {met['weekly_change']}, avg_daily_change {met['avg_daily_change']}, "
+        f"projected_7d {met['projected_7d']}, pace {met['pace']}, consistency {met['consistency']}, trend {met['trend']}"
+    )
+    if context["trend_banner"]:
+        b = context["trend_banner"]
+        lines.append(f"Trend banner: {b['label']} | {b['message']}")
+
+    return "\n".join(lines)
+
+# HELPER: AI Coach Chats
+def _ai_chat_ref(uid, chat_id):
+    return db.collection("users").document(uid).collection("ai_chats").document(chat_id)
+
+def _ai_messages_ref(uid, chat_id):
+    return _ai_chat_ref(uid, chat_id).collection("messages")
+
+def ensure_ai_chat_exists(uid, chat_id, title=None):
+    chat_ref = _ai_chat_ref(uid, chat_id)
+    snap = chat_ref.get()
+    if not snap.exists:
+        chat_ref.set({
+            "title": title or "New chat",
+            "created_at": firestore.SERVER_TIMESTAMP,
+            "updated_at": firestore.SERVER_TIMESTAMP,
+            "last_message_preview": ""
+        })
+
+def save_ai_message(uid, chat_id, role, content):
+    ensure_ai_chat_exists(uid, chat_id)
+
+    _ai_messages_ref(uid, chat_id).add({
+        "role": role,  # "user" or "assistant"
+        "content": content,
+        "created_at": firestore.SERVER_TIMESTAMP,
+    })
+
+    # Keeps chat documents fresh for ordering in a chat list
+    update_data = {
+        "updated_at": firestore.SERVER_TIMESTAMP,
+    }
+
+    if role == "assistant":
+        update_data["last_message_preview"] = (content[:60] + "...") if len(content) > 60 else content
+
+    _ai_chat_ref(uid, chat_id).update(update_data)
+
+def load_ai_history(uid, chat_id, limit=30):
+    ensure_ai_chat_exists(uid, chat_id)
+
+    docs = (
+        _ai_messages_ref(uid, chat_id)
+        .order_by("created_at", direction=firestore.Query.ASCENDING)
+        .limit(limit)
+        .stream()
+    )
+
+    history = []
+    for d in docs:
+        data = d.to_dict() or {}
+        history.append({
+            "role": data.get("role"),
+            "content": data.get("content"),
+        })
+    return history
+
+# HELPER: SET TITLE FOR AI CHAT
+def maybe_set_chat_title(uid, chat_id, first_user_text):
+    chat_ref = _ai_chat_ref(uid, chat_id)
+    snap = chat_ref.get()
+    if not snap.exists:
+        return
+
+    data = snap.to_dict() or {}
+    current_title = (data.get("title") or "").strip()
+
+    # Only auto-title if it's still generic
+    if current_title.lower() in ["", "new chat", "chat"]:
+        title = first_user_text.strip()
+        if len(title) > 32:
+            title = title[:32] + "..."
+        chat_ref.update({"title": title})
+
+@app.route("/ai-coach")
+def ai_coach_page():
+    if "user" not in session:
+        return redirect(url_for("login"))
+    return render_template("ai_coach.html")
+
+# AI COACH (OPENAI API)
+@app.route("/api/ai-coach", methods=["POST"])
+def ai_coach():
+    if "user" not in session:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    uid = session["user"]
+    data = request.get_json(silent=True) or {}
+
+    question = (data.get("question") or "").strip()
+    chat_id = (data.get("chat_id") or "").strip()
+
+    if not question:
+        return jsonify({"error": "Empty question"}), 400
+
+    # If no chat_id, create a new chat automatically using the first message as title
+    if not chat_id:
+        chat_id = uuid.uuid4().hex[:12]
+        title = question if len(question) <= 32 else (question[:32] + "...")
+        ensure_ai_chat_exists(uid, chat_id, title=title)
+
+    # Save user message in this chat thread
+    save_ai_message(uid, chat_id, "user", question)
+    maybe_set_chat_title(uid, chat_id, question)
+
+    # Build context + get AI reply
+    boxer_context = build_ai_boxer_context(uid)
+    reply = answer_as_coach(boxer_context, question)
+
+    # Save assistant message in this chat thread
+    save_ai_message(uid, chat_id, "assistant", reply)
+
+    # Return reply + chat_id so frontend can keep track of the thread
+    return jsonify({"reply": reply, "chat_id": chat_id})
+
+# STORE MULTIPLE AI CONVERSATIONS ON FIRESTORE
+@app.route("/api/ai-coach/chats", methods=["GET"])
+def ai_list_chats():
+    if "user" not in session:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    uid = session["user"]
+
+    chats = (
+        db.collection("users").document(uid).collection("ai_chats")
+        .order_by("updated_at", direction=firestore.Query.DESCENDING)
+        .limit(30)
+        .stream()
+    )
+
+    out = []
+    for c in chats:
+        d = c.to_dict() or {}
+
+        created_at = d.get("created_at")
+        updated_at = d.get("updated_at")
+
+        # Firestore timestamps are often "DatetimeWithNanoseconds" which supports isoformat()
+        created_iso = created_at.isoformat() if created_at else None
+        updated_iso = updated_at.isoformat() if updated_at else None
+
+        out.append({
+            "chat_id": c.id,
+            "title": d.get("title") or "Chat",
+            "last_message_preview": d.get("last_message_preview", ""),
+            "created_at": created_iso,
+            "updated_at": updated_iso,
+        })
+
+    return jsonify({"chats": out})
+
+# CREATE NEW AI CHATS
+@app.route("/api/ai-coach/chats", methods=["POST"])
+def ai_create_chat():
+    if "user" not in session:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    uid = session["user"]
+    data = request.get_json(silent=True) or {}
+
+    title = (data.get("title") or "New chat").strip()
+    chat_id = uuid.uuid4().hex[:12]
+
+    ensure_ai_chat_exists(uid, chat_id, title=title)
+
+    return jsonify({"chat_id": chat_id, "title": title})
+
+# LOAD AI CONVERSATION
+@app.route("/api/ai-coach/chats/<chat_id>/messages", methods=["GET"])
+def ai_get_chat_messages(chat_id):
+    if "user" not in session:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    uid = session["user"]
+
+    history = load_ai_history(uid, chat_id, limit=50)
+    return jsonify({"history": history})
+
+# AI Chat History
+@app.route("/api/ai-coach/history", methods=["GET"])
+def ai_coach_history():
+    if "user" not in session:
+        return jsonify({"error": "Unauthorized"}), 401
+
+    uid = session["user"]
+    history = load_ai_history(uid, limit=30)
+    return jsonify({"history": history})
+
+# Information Pages
+@app.route("/learn/iaba")
+def learn_iaba():
+    if "user" not in session:
+        return redirect(url_for("login"))
+    return render_template("learn_iaba.html")
+
+
+@app.route("/learn/science")
+def learn_science():
+    if "user" not in session:
+        return redirect(url_for("login"))
+    return render_template("learn_science.html")
+
+
+@app.route("/learn/weight-classes")
+def learn_weight_classes():
+    if "user" not in session:
+        return redirect(url_for("login"))
+    return render_template("learn_weight_classes.html")
 
 
 # RUN FLASK APP

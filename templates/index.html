@@ -1,35 +1,53 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <title>Welcome to BoxCut</title>
+    <title>BoxCut | Smart Weight Cuts for Boxers</title>
     <link rel="icon" href="{{ url_for('static', filename='images/favicon.ico') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 
-<body>
+<body class="landing-page">
 
-<!-- FLASH MESSAGE  -->
-{% with messages = get_flashed_messages(with_categories=true) %}
-  {% if messages %}
-    {% for category, message in messages %}
-      <div class="alert alert-{{ category }}">
-          {{ message }}
-      </div>
-    {% endfor %}
-  {% endif %}
-{% endwith %}
+<!-- BACKGROUND VIDEO -->
+<video class="bg-video"
+       autoplay
+       muted
+       loop
+       playsinline
+       preload="auto">
+    <source src="{{ url_for('static', filename='videos/Boxers.mp4') }}" type="video/mp4">
+</video>
 
-    <div class="center-container" style="align-content: center">
-        <img src="{{ url_for('static', filename='images/BoxCut(Transparent).png') }}"
-                     class="mb-3"
-                     style="width: 200px;">
-        <h1>Welcome to BoxCut</h1>
-        <p>Your weight-cut planning tool for amateur boxers.</p>
+<div class="video-overlay"></div>
 
-        <div class="button-container">
-            <a href="{{ url_for('login') }}" class="btn">Get Started</a>
-        </div>
+<!-- FLASH MESSAGES -->
+<div class="flash-wrap">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+      {% for category, message in messages %}
+        <div class="alert alert-{{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endif %}
+  {% endwith %}
+</div>
+
+<div class="landing-hero">
+
+    <img
+        src="{{ url_for('static', filename='images/BoxCut(Transparent).png') }}"
+        alt="BoxCut Logo"
+        class="landing-logo"
+    >
+
+    <h1 class="landing-subtext">Cut Weight. Not Corners.</h1>
+
+    <div class="landing-actions">
+        <a href="{{ url_for('login') }}" class="btn btn-primary">
+            Get Started
+        </a>
     </div>
+
+</div>
+
 </body>
 </html>
-

@@ -7,13 +7,143 @@
 </head>
 <body>
 
-<div class="app-logo">
-    <img
-        src="{{ url_for('static', filename='images/BoxCut(Transparent).png') }}"
-        alt="BoxCut Logo">
+<!-- FLASH MESSAGES -->
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    {% for category, message in messages %}
+      <div class="alert alert-{{ category }}">
+          {{ message }}
+      </div>
+    {% endfor %}
+  {% endif %}
+{% endwith %}
+
+<div class="app-shell">
+
+  <div class="app-logo">
+      <img
+          src="{{ url_for('static', filename='images/BoxCut(Transparent).png') }}"
+          alt="BoxCut Logo">
+  </div>
+
+  <!-- Side Nav with Hamburger icon -->
+  <button class="hamburger-btn" id="hamburgerBtn" aria-label="Open menu" aria-expanded="false">
+    ☰
+  </button>
+
+  <div class="drawer-overlay" id="drawerOverlay"></div>
+
+  <aside class="side-drawer" id="sideDrawer" aria-hidden="true">
+
+    <div class="side-drawer-header">
+      <div class="side-drawer-title">Menu</div>
+    </div>
+
+    {% if user %}
+      <div class="drawer-account">
+        <a href="{{ url_for('account_settings') }}" class="drawer-account-link">
+          <div class="drawer-account-info">
+            <div class="drawer-account-name">{{ user.get("name") or user.get("email") }}</div>
+            <div class="drawer-account-role muted">{{ user.get("role") | capitalize }}</div>
+          </div>
+        </a>
+
+        <a class="btn-logout btn-small btn-muted drawer-logout" href="{{ url_for('logout') }}">
+          Logout
+        </a>
+      </div>
+    {% endif %}
+
+    <nav class="side-drawer-nav">
+
+      <!-- Always visible -->
+      <p class="side-section-title">Try BoxCut AI</p>
+      <a href="{{ url_for('ai_coach_page') }}" class="side-link">AI Coach</a>
+
+      <!-- Boxer only -->
+      {% if user and user.get("role") == "boxer" %}
+        <div class="side-section">
+          <p class="side-section-title">Boxer</p>
+          <a href="{{ url_for('calculator') }}" class="side-link muted-link">Home</a>
+          <a href="{{ url_for('saved_cuts') }}" class="side-link muted-link">View All Cuts</a>
+        </div>
+      {% endif %}
+
+      <!-- Coach only -->
+      {% if user and user.get("role") == "coach" %}
+        <div class="side-section">
+          <p class="side-section-title">Coach</p>
+          <a href="{{ url_for('coach_dashboard') }}" class="side-link muted-link">Home</a>
+        </div>
+      {% endif %}
+
+      <!-- Learn section -->
+      <div class="side-section">
+        <p class="side-section-title">Learn</p>
+        <a href="{{ url_for('learn_iaba') }}" class="side-link muted-link">IABA Weight Cutting</a>
+        <a href="{{ url_for('learn_science') }}" class="side-link muted-link">Weight Cutting Science</a>
+        <a href="{{ url_for('learn_weight_classes') }}" class="side-link muted-link">Irish Weight Classes</a>
+      </div>
+
+    </nav>
+  </aside>
+
+  <main class="app-main">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="site-footer">
+    <div class="site-footer-inner centered-footer">
+      <span>© 2026 BoxCut</span>
+    </div>
+  </footer>
+
 </div>
 
-{% block content %}{% endblock %}
+<script>
+  (function () {
+    const btn = document.getElementById("hamburgerBtn");
+    const drawer = document.getElementById("sideDrawer");
+    const overlay = document.getElementById("drawerOverlay");
 
+    if (!btn || !drawer || !overlay) return;
+
+    function isOpen() {
+      return drawer.classList.contains("open");
+    }
+
+    function openDrawer() {
+      drawer.classList.add("open");
+      overlay.classList.add("open");
+      drawer.setAttribute("aria-hidden", "false");
+      btn.setAttribute("aria-expanded", "true");
+      document.body.style.overflow = "hidden";
+    }
+
+    function closeDrawer() {
+      drawer.classList.remove("open");
+      overlay.classList.remove("open");
+      drawer.setAttribute("aria-hidden", "true");
+      btn.setAttribute("aria-expanded", "false");
+      document.body.style.overflow = "";
+    }
+
+    btn.addEventListener("click", () => {
+      if (isOpen()) closeDrawer();
+      else openDrawer();
+    });
+
+    overlay.addEventListener("click", closeDrawer);
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeDrawer();
+    });
+
+    drawer.addEventListener("click", (e) => {
+      const a = e.target.closest("a");
+      if (a) closeDrawer();
+    });
+  })();
+</script>
 </body>
 </html>

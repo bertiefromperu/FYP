@@ -1,0 +1,282 @@
+{% extends "base.html" %}
+{% block title %}AI Coach | BoxCut{% endblock %}
+
+{% block content %}
+
+<div class="page-container ai-coach-page">
+
+  <div class="dashboard-header">
+    <h2>AI Coach</h2>
+    <p class="muted">Boxing, nutrition, making weight.</p>
+  </div>
+
+  <div class="ai-coach-shell">
+
+    <div class="ai-chat-top">
+      <p class="muted">
+        Ask questions about weight cuts, training while cutting, refuelling, hydration, and your BoxCut progress.
+      </p>
+    </div>
+
+    <div class="ai-chat-layout">
+
+      <div class="ai-chat-sidebar">
+        <div class="ai-chat-sidebar-top">
+          <p class="muted" style="margin: 0;">Chats</p>
+          <button class="ai-newchat-btn" onclick="newChat()" aria-label="New chat" title="New chat">+</button>
+        </div>
+
+        <div id="chatList" class="ai-chat-list"></div>
+      </div>
+
+      <div class="ai-chat-main">
+        <div id="chatWindow" class="ai-chat-window"></div>
+
+        <div class="ai-chat-chips">
+          <button class="ai-chip" onclick="sendQuick('How aggressive is my cut pace right now?')">Cut pace check</button>
+          <button class="ai-chip" onclick="sendQuick('What should I eat after weigh-in to refuel properly?')">Post weigh-in</button>
+          <button class="ai-chip" onclick="sendQuick('How should I fuel sparring days while cutting?')">Sparring fuel</button>
+          <button class="ai-chip" onclick="sendQuick('Explain what my projected 7-day weight means')">Explain projection</button>
+        </div>
+
+        <div class="ai-chat-input">
+          <textarea id="chatInput" placeholder="Type your question..." rows="1"></textarea>
+          <button class="btn" id="sendBtn" onclick="sendMessage()">Send</button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+  const chatWindow = document.getElementById("chatWindow");
+  const chatInput = document.getElementById("chatInput");
+  const sendBtn = document.getElementById("sendBtn");
+  const chatListEl = document.getElementById("chatList");
+
+  // Multi-chat state
+  let currentChatId = null;
+  let cachedChats = [];
+
+  function scrollToBottom() {
+    chatWindow.scrollTop = chatWindow.scrollHeight;
+  }
+
+  function addMessage(role, text) {
+    const row = document.createElement("div");
+    row.className = `ai-msg ${role}`;
+
+    const bubble = document.createElement("div");
+    bubble.className = "ai-bubble";
+    bubble.innerText = text;
+
+    row.appendChild(bubble);
+    chatWindow.appendChild(row);
+    scrollToBottom();
+    return row;
+  }
+
+  function addTyping() {
+    const row = document.createElement("div");
+    row.className = "ai-msg ai";
+
+    const bubble = document.createElement("div");
+    bubble.className = "ai-bubble ai-typing";
+    bubble.innerText = "Thinking…";
+
+    row.appendChild(bubble);
+    chatWindow.appendChild(row);
+    scrollToBottom();
+    return row;
+  }
+
+  function setDisabled(disabled) {
+    sendBtn.disabled = disabled;
+    chatInput.disabled = disabled;
+  }
+
+  function autoResize() {
+    chatInput.style.height = "auto";
+    chatInput.style.height = Math.min(chatInput.scrollHeight, 140) + "px";
+  }
+
+  chatInput.addEventListener("input", autoResize);
+
+  chatInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  function formatTitle(t) {
+    const title = (t || "").trim();
+    return title.length ? title : "Chat";
+  }
+
+  function formatDate(iso) {
+    if (!iso) return "";
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return "";
+    return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+  }
+
+  function renderChatList(chats) {
+    cachedChats = chats || [];
+    chatListEl.innerHTML = "";
+
+    if (cachedChats.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "muted";
+      empty.style.padding = "10px";
+      empty.innerText = "No chats yet.";
+      chatListEl.appendChild(empty);
+      return;
+    }
+
+    cachedChats.forEach(c => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ai-chat-item" + (c.chat_id === currentChatId ? " active" : "");
+
+      const title = document.createElement("p");
+      title.className = "ai-chat-title";
+      title.innerText = formatTitle(c.title);
+
+      const meta = document.createElement("p");
+      meta.className = "ai-chat-meta muted";
+      meta.innerText = formatDate(c.created_at);
+
+      const preview = document.createElement("p");
+      preview.className = "ai-chat-preview";
+      preview.innerText = (c.last_message_preview || "").trim() || "";
+
+      btn.appendChild(title);
+      if (meta.innerText) btn.appendChild(meta);
+      if (preview.innerText) btn.appendChild(preview);
+
+      btn.addEventListener("click", async () => {
+        await setActiveChat(c.chat_id);
+      });
+
+      chatListEl.appendChild(btn);
+    });
+  }
+
+  async function fetchChats() {
+    const res = await fetch("/api/ai-coach/chats");
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return [];
+    return data.chats || [];
+  }
+
+  async function loadChatMessages(chatId) {
+    const res = await fetch(`/api/ai-coach/chats/${chatId}/messages`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return false;
+
+    chatWindow.innerHTML = "";
+    const history = data.history || [];
+
+    history.forEach(m => {
+      const role = (m.role === "assistant") ? "ai" : "user";
+      addMessage(role, m.content || "");
+    });
+
+    if (history.length === 0) {
+      addMessage("ai", "This chat is empty. Ask a question to get started 🥊");
+    }
+
+    return true;
+  }
+
+  async function setActiveChat(chatId) {
+    currentChatId = chatId;
+    await loadChatMessages(chatId);
+
+    const chats = await fetchChats();
+    renderChatList(chats);
+  }
+
+  async function sendMessage(customText) {
+    const text = (customText ?? chatInput.value).trim();
+    if (!text) return;
+
+    addMessage("user", text);
+    chatInput.value = "";
+    autoResize();
+
+    setDisabled(true);
+    const typingEl = addTyping();
+
+    try {
+      const res = await fetch("/api/ai-coach", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ question: text, chat_id: currentChatId })
+      });
+
+      const data = await res.json().catch(() => ({}));
+      typingEl.remove();
+
+      // If we were in a "new chat" (currentChatId null), backend creates a chat and returns chat_id
+      if (data.chat_id) currentChatId = data.chat_id;
+
+      const reply = data.reply || data.error || "No reply returned.";
+      addMessage("ai", reply);
+
+      // Refresh sidebar ordering + preview (and new title/date after first message)
+      const chats = await fetchChats();
+      renderChatList(chats);
+
+    } catch (err) {
+      typingEl.remove();
+      addMessage("ai", "Couldn’t reach the AI right now. Try again in a sec.");
+    } finally {
+      setDisabled(false);
+      chatInput.focus();
+    }
+  }
+
+  function sendQuick(text) {
+    sendMessage(text);
+  }
+
+  // + icon should NOT create a Firestore chat.
+  // It should just reset the UI and let the first message create the chat + title.
+  function newChat() {
+    currentChatId = null;
+    chatWindow.innerHTML = "";
+    addMessage("ai", "New chat started. Ask your first question 🥊");
+  }
+
+  async function initAiCoach() {
+    try {
+      const chats = await fetchChats();
+      renderChatList(chats);
+
+      if (chats.length > 0) {
+        currentChatId = chats[0].chat_id;
+        await loadChatMessages(currentChatId);
+        renderChatList(await fetchChats());
+      } else {
+        // no chats yet, show a starter message but do NOT create a chat doc
+        currentChatId = null;
+        chatWindow.innerHTML = "";
+        addMessage("ai", "Ask your first question to start a chat 🥊");
+      }
+    } catch (e) {
+      chatWindow.innerHTML = "";
+      addMessage("ai", "Couldn’t load your AI chats right now.");
+    }
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", initAiCoach);
+  } else {
+    initAiCoach();
+  }
+</script>
+
+{% endblock %}

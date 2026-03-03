@@ -14,34 +14,6 @@
 
 {% block content %}
 
-<!-- FLASH MESSAGES -->
-{% with messages = get_flashed_messages(with_categories=true) %}
-  {% if messages %}
-    {% for category, message in messages %}
-      <div class="alert alert-{{ category }}">{{ message }}</div>
-    {% endfor %}
-  {% endif %}
-{% endwith %}
-
-<div class="dashboard-header">
-    <div class="account-chip">
-        <a href="{{ url_for('dashboard') }}">
-            <div class="account-info">
-                <span class="account-name">
-                    {{ user.get("name") or user.get("email") }}
-                </span>
-                <span class="account-role">
-                    {{ user.get("role") | capitalize }}
-                </span>
-            </div>
-        </a>
-
-        <a class="btn-logout btn-small btn-muted" href="{{ url_for('logout') }}">
-            Logout
-        </a>
-    </div>
-</div>
-
 <div class="page-container">
 
     <div class="dashboard-header">

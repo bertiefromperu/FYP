@@ -1,52 +1,10 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <title>Weight Cut Calculator | BoxCut</title>
-    <link rel="icon" href="{{ url_for('static', filename='images/favicon.ico') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-
-<body>
-
 {% extends "base.html" %}
 
 {% block title %}Dashboard | BoxCut{% endblock %}
 
 {% block content %}
 
-<!-- FLASH MESSAGES -->
-{% with messages = get_flashed_messages(with_categories=true) %}
-  {% if messages %}
-    {% for category, message in messages %}
-      <div class="alert alert-{{ category }}">
-          {{ message }}
-      </div>
-    {% endfor %}
-  {% endif %}
-{% endwith %}
-
-<div class="dashboard-header">
-
-        <div class="account-chip">
-        <a href="{{ url_for('account_settings') }}">
-            <div class="account-info">
-                <span class="account-name">
-                    {{ user.get("name") or user.get("email") }}
-
-                </span>
-                <span class="account-role">
-                    {{ user.get("role") | capitalize }}
-                </span>
-            </div>
-        </a>
-
-        <a class="btn-logout btn-small btn-muted" href="{{ url_for('logout') }}">
-            Logout
-        </a>
-    </div>
-</div>
-
-<!-- TOGGLE NAV -->
+    <!-- TOGGLE NAV -->
 <div class="toggle-wrapper">
     <div class="toggle-nav">
         <a href="{{ url_for('calculator') }}" class="toggle-btn active">
@@ -122,5 +80,3 @@
 </div>
 
 {% endblock %}
-</body>
-</html>
