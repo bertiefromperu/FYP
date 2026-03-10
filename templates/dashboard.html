@@ -1,13 +1,3 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <title>Dashboard | BoxCut</title>
-    <link rel="icon" href="{{ url_for('static', filename='images/favicon.ico') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-
-<body>
-
 {% extends "base.html" %}
 
 {% block title %}Dashboard | BoxCut{% endblock %}
@@ -16,352 +6,354 @@
 
 <!-- TOP TOGGLE -->
 <div class="toggle-wrapper">
-    <div class="toggle-nav">
-        <a href="{{ url_for('calculator') }}" class="toggle-btn">Calculator</a>
-        <a href="{{ url_for('dashboard') }}" class="toggle-btn active">Dashboard</a>
-    </div>
+  <div class="toggle-nav">
+    <a href="{{ url_for('calculator') }}" class="toggle-btn">Calculator</a>
+    <a href="{{ url_for('dashboard') }}" class="toggle-btn active">Dashboard</a>
+  </div>
 </div>
 
 <div class="page-container">
 
-    <!-- HEADER -->
-    <div class="dashboard-header">
-        <h2>Your Weight Cut Plan</h2>
-        <a href="{{ url_for('calculator') }}" class="btn">New Calculation</a>
+  <!-- HEADER -->
+<div class="dashboard-header">
+    <div class="dashboard-header-left">
+        <h2>Weight-Cut Plan</h2>
+        <p class="muted header-subtext">
+            An in depth overview of your current weight-cut strategy calculated by personal information.
+        </p>
     </div>
 
-    {% if active_cut and active_cut.result %}
-
-        <!-- Linked Coaches (Based off 3 Statuses)-->
-        <div class="card-box wide-card">
-    <h3>Coach Status</h3>
-
-    {# 1. Pending coach requests #}
-    {% if coach_requests and coach_requests|length > 0 %}
-
-        <p class="muted">You have a pending coach request:</p>
-
-        <ul class="clean-list">
-            {% for req in coach_requests %}
-                <li class="coach-request-item">
-                    <strong>{{ req.coach_name or req.coach_email }}</strong>
-
-                    <div class="inline-actions">
-                        <a href="{{ url_for('accept_coach_request', coach_uid=req.coach_uid) }}"
-                           class="btn btn-small btn-success">
-                            Accept
-                        </a>
-
-                        <a href="{{ url_for('decline_coach_request', coach_uid=req.coach_uid) }}"
-                           class="btn btn-small btn-danger">
-                            Decline
-                        </a>
-                    </div>
-                </li>
-            {% endfor %}
-        </ul>
-
-    {# 2. Linked coach exists #}
-    {% elif linked_coaches and linked_coaches|length > 0 %}
-
-        {% set coach = linked_coaches[0] %}
-        <p>
-            Linked Coach -
-            <strong>{{ coach.coach_name or coach.coach_email }}</strong>.
-        </p>
-
-        <p class="muted">
-            Your coach can now view your progress and weight cut metrics.
-        </p>
-
-    {# 3. No request and no coach #}
-    {% else %}
-
-        <p class="muted">
-            You are not currently linked with a coach.
-        </p>
-        <p class="muted">
-            When a coach sends you a request, it will appear here.
-        </p>
-
-    {% endif %}
-</div>
-
-<!-- SAFETY BANNER -->
-<div class="card-box banner banner-{{ active_cut.result.rating }}">
-    <div class="banner-header">
-        <span class="status-dot"></span>
-        <strong>{{ active_cut.result.rating | capitalize }} Weight Cut</strong>
-    </div>
-    <p>{{ active_cut.result.message }}</p>
-</div>
-
-        <br>
-        <br>
-
-        <!-- SMALL SUMMARY CARDS -->
-        <div class="summary-grid">
-
-            <!-- Weight Cut Summary -->
-            <div class="card-box summary-card">
-               <h4 class="card-title">
-                   <span class="card-icon card-icon-summary">
-                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                           <path d="M12 3a9 9 0 0 0-9 9h18a9 9 0 0 0-9-9z"></path>
-                           <path d="M12 12l3-3"></path>
-                           <circle cx="12" cy="12" r="1"></circle>
-                       </svg>
-                   </span>
-                   Total Weight to Lose
-               </h4>
-
-
-                <p class="summary-value">{{ weight_to_lose }} kg</p>
-                <p>Current: {{ active_cut.current_weight }} kg</p>
-                <p>Target: {{ active_cut.target_weight }} kg</p>
-                <p>Fight Date: {{ fight_date }}</p>
-                <p>Timeframe: {{ active_cut.days_to_fight }} days</p>
-            </div>
-
-            <!-- CALORIES -->
-            <div class="card-box summary-card">
-
-                <h4 class="card-title">
-                    <span class="card-icon card-icon-calories">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                            <path d="M4 3v7"></path>
-                            <path d="M6 3v7"></path>
-                            <path d="M5 10v11"></path>
-                            <path d="M15 3v18"></path>
-                            <path d="M18 3v7a3 3 0 0 1-3 3h0"></path>
-                        </svg>
-                    </span>
-                    Daily Calorie Intake
-                </h4>
-
-
-                <p class="summary-value">{{ active_cut.result.daily_intake_kcal }} kcal</p>
-                <p>Maintenance: {{ active_cut.result.estimated_maintenance_kcal }} kcal</p>
-                <p>Daily Deficit: {{ active_cut.result.daily_deficit_kcal }} kcal</p>
-            </div>
-
-        </div>
-
-        <!-- TRAINING -->
-        <div class="card-box wide-card">
-
-        <h3 class="card-title">
-            <span class="card-icon card-icon-training">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
-                </svg>
-            </span>
-            Training Recommendations
-        </h3>
-
-            {% if training %}
-                <p><strong>Sessions per week:</strong> {{ training.sessions }}</p>
-                <p><strong>Intensity:</strong> {{ training.intensity | capitalize }}</p>
-                <p>
-                    Maintain technical boxing work and conditioning.
-                    Reduce sparring volume slightly closer to weigh-in.
-                </p>
-            {% else %}
-                <p>Training recommendations will appear here once a cut is active.</p>
-            {% endif %}
-        </div>
-
-        <!-- RECOVERY -->
-        <div class="card-box wide-card">
-
-        <h3 class="card-title">
-            <span class="card-icon card-icon-recovery">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 1 0-7.8 7.8l1 1L12 22l7.8-8.6 1-1a5.5 5.5 0 0 0 0-7.8z"></path>
-                </svg>
-            </span>
-            Recovery Guidelines
-        </h3>
-
-            {% if recovery %}
-                <p><strong>Sleep:</strong> {{ recovery.sleep }}</p>
-                <p><strong>Rest days:</strong> {{ recovery.rest_days }}</p>
-                <p><strong>Mobility:</strong> {{ recovery.mobility }}</p>
-            {% else %}
-                <p>Recovery guidance will appear here once a cut is active.</p>
-            {% endif %}
-        </div>
-
-        <!-- NUTRITION -->
-        <div class="card-box wide-card">
-
-        <h3 class="card-title">
-            <span class="card-icon card-icon-nutrition">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                    <path d="M12 7c-3-4-8-2-8 3 0 6 5 10 8 10s8-4 8-10c0-5-5-7-8-3z"></path>
-                    <path d="M13 3c0 2-2 3-3 3"></path>
-                </svg>
-            </span>
-            Daily Nutrition Breakdown
-        </h3>
-
-
-        {% if macros.strategy_label %}
-  <div class="macro-insight macro-insight-{{ ctx.metrics.pace if ctx and ctx.metrics else 'neutral' }}">
-    <div class="macro-insight-title">{{ macros.strategy_label }}</div>
-    <div class="macro-insight-subtitle">{{ macros.strategy_label2 }}</div>
-    <div class="macro-insight-text">{{ macros.strategy_message }}</div>
-  </div>
-{% endif %}
-
-            {% if macros %}
-                <div class="macro-grid">
-                    <div class="macro-card">
-                        <h4>Protein</h4>
-                        <p class="macro-value">{{ macros.protein }}g</p>
-                        <small>~{{ macros.protein_per_kg }}g per kg body weight</small>
-                    </div>
-
-                    <div class="macro-card">
-                        <h4>Carbohydrates</h4>
-                        <p class="macro-value">{{ macros.carbs }}g</p>
-                        <small>~{{ macros.carb_ratio_pct }}% of daily calories</small>
-                        <br>
-                        <small>Adjusted to fuel training while maintaining deficit</small>
-
-                    </div>
-
-                    <div class="macro-card">
-                        <h4>Fats</h4>
-                        <p class="macro-value">{{ macros.fats }}g</p>
-                        <small>~{{ macros.fat_ratio_pct }}% of daily calories</small>
-                    </div>
-                </div>
-
-                <div class="nutrition-notes">
-                    <p><strong>Meal timing:</strong> Eat 4–5 smaller meals per day</p>
-                    <p><strong>Pre-training:</strong> Carbs 1–2 hours before training</p>
-                    <p><strong>Post-training:</strong> Protein within 30–60 minutes</p>
-                    <p><strong>Hydration:</strong> 3–4L daily (reduce only final 24–48h if needed)</p>
-                </div>
-            {% else %}
-                <p>Nutrition targets will appear here once a cut is active.</p>
-            {% endif %}
-        </div>
-
-        <!-- PROGRESS TRACKER -->
-        <div class="card-box wide-card"
-             ng-app="boxcutApp"
-             ng-controller="ProgressChartCtrl">
-
-            <h3 class="card-title">
-                <span class="card-icon card-icon-progress">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                        <polyline points="3 17 9 11 13 15 21 7"></polyline>
-                        <polyline points="14 7 21 7 21 14"></polyline>
-                    </svg>
-                </span>
-                Track Your Progress
-            </h3>
-
-            <p class="muted">Log your daily weight to track progress against your plan.</p>
-
-<!-- LOG WEIGHT FORM -->
-    <form method="POST" action="{{ url_for('log_weight') }}" class="auth-form auth-form--compact link-boxer-form">
-        <input name="weight" placeholder="Today's weight (kg)" required>
-
-        <button type="submit" class="btn btn-primary">
-            Log Weight
-        </button>
-    </form>
-
-        <!-- Trend Insights -->
-        {% if trend_insight %}
-            <div class="insight-card insight-{{ trend_insight.tone }}">
-                <strong>{{ trend_insight.label }}</strong>
-                <p class="muted" style="margin-top: 0.35rem;">{{ trend_insight.message }}</p>
-            </div>
-        {% endif %}
-
-    <!-- WEIGHT LOG TABLE -->
-    {% if weight_logs and weight_logs|length > 0 %}
-        <table class="simple-table">
-            <thead>
-                <tr>
-                    <th>Date</th>
-                    <th>Weight (kg)</th>
-                </tr>
-            </thead>
-        <tbody>
-    {% for log in weight_logs %}
-    <tr>
-        <td>{{ log.timestamp.strftime('%d %b %Y') }}</td>
-        <td>{{ log.weight }}</td>
-
-        <td style="text-align: right;">
-           <a href="{{ url_for('delete_weight_log', log_id=log.id) }}" class="btn btn-delete" onclick="return confirm('Delete this weight log?');">
-               Delete
-           </a>
-        </td>
-    </tr>
-    {% endfor %}
-</tbody>
-
-        </table>
-    {% else %}
-        <p class="muted">No weight logged yet.</p>
-    {% endif %}
-
-
-    <!-- DIVIDER -->
-    <hr class="soft-divider">
-
-    <!-- WEIGHT PROGRESS GRAPH -->
-<div ng-app="boxcutApp" ng-controller="ProgressChartCtrl">
-
-  <div class="chart-wrapper" style="height: 260px;">
-    <canvas
-      class="chart chart-line"
-      chart-data="data"
-      chart-labels="labels"
-      chart-series="series"
-      chart-options="options">
-    </canvas>
-  </div>
-
-</div>
-
-</div>
-
-<div class="cut-action-row">
-<form method="POST"
-          action="{{ url_for('complete_cut', cut_id=active_cut.id) }}"
-          onsubmit="return confirm('Are you sure you want to complete this weight cut?');">
-        <button type="submit" class="btn btn-small btn-muted">
-            Complete Weight Cut
-        </button>
-    </form>
-
-    <a class="btn btn-small"
-       href="{{ url_for('saved_cuts') }}">
-        View All Weight Cuts
+    <a href="{{ url_for('calculator') }}" class="btn">
+        New Calculation
     </a>
 </div>
 
-    {% else %}
+  {% if active_cut and active_cut.result %}
 
-        <!-- EMPTY STATE -->
-        <div class="card-box empty-state">
-            <h3>No Active Weight Cut</h3>
-            <p>
-                You don’t currently have an active weight cut plan.
-                Start a new calculation to generate your training, nutrition,
-                and recovery targets.
-            </p>
-            <a href="{{ url_for('calculator') }}" class="btn">Calculate Now</a>
+  <!-- COACH STATUS -->
+  <div class="card-box wide-card">
+    <h3>Coach Status</h3>
+
+    {% if coach_requests and coach_requests|length > 0 %}
+      <p class="muted">You have a pending coach request:</p>
+
+      <ul class="clean-list">
+        {% for req in coach_requests %}
+          <li class="coach-request-item">
+            <strong>{{ req.coach_name or req.coach_email }}</strong>
+
+            <div class="inline-actions">
+              <a href="{{ url_for('accept_coach_request', coach_uid=req.coach_uid) }}"
+                 class="btn btn-small btn-success">
+                Accept
+              </a>
+
+              <a href="{{ url_for('decline_coach_request', coach_uid=req.coach_uid) }}"
+                 class="btn btn-small btn-danger">
+                Decline
+              </a>
+            </div>
+          </li>
+        {% endfor %}
+      </ul>
+
+    {% elif linked_coaches and linked_coaches|length > 0 %}
+      {% set coach = linked_coaches[0] %}
+      <p>
+        Linked Coach -
+        <strong>{{ coach.coach_name or coach.coach_email }}</strong>.
+      </p>
+      <p class="muted">
+        Your coach can now view your progress and weight cut metrics.
+      </p>
+
+    {% else %}
+      <p class="muted">You are not currently linked with a coach.</p>
+      <p class="muted">When a coach sends you a request, it will appear here.</p>
+    {% endif %}
+  </div>
+
+  <!-- SAFETY BANNER -->
+  <div class="card-box banner banner-{{ active_cut.result.rating }}">
+    <div class="banner-header">
+      <span class="status-dot"></span>
+      <strong>{{ active_cut.result.rating | capitalize }} Weight Cut</strong>
+    </div>
+    <p>{{ active_cut.result.message }}</p>
+  </div>
+
+      <br>
+
+  <!-- SUMMARY GRID -->
+  <div class="summary-grid">
+
+    <!-- Weight Cut Summary -->
+    <div class="card-box summary-card">
+      <h4 class="card-title">
+        <span class="card-icon card-icon-summary">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 3a9 9 0 0 0-9 9h18a9 9 0 0 0-9-9z"></path>
+            <path d="M12 12l3-3"></path>
+            <circle cx="12" cy="12" r="1"></circle>
+          </svg>
+        </span>
+        Total Weight to Lose
+      </h4>
+
+      <p class="summary-value">{{ weight_to_lose }} kg</p>
+      <p>Current: {{ active_cut.current_weight }} kg</p>
+      <p>Target: {{ active_cut.target_weight }} kg</p>
+      <p>Fight Date: <span id="fightDateText" data-fight-date="{{ fight_date_iso }}">{{ fight_date }}</span>
+</p>
+
+Days Until Fight:
+<strong><span id="daysUntilFight">{{ active_cut.days_to_fight }}</span> days</strong>
+
+    </div>
+
+    <!-- Calories -->
+    <div class="card-box summary-card">
+      <h4 class="card-title">
+        <span class="card-icon card-icon-calories">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 3v7"></path>
+            <path d="M6 3v7"></path>
+            <path d="M5 10v11"></path>
+            <path d="M15 3v18"></path>
+            <path d="M18 3v7a3 3 0 0 1-3 3h0"></path>
+          </svg>
+        </span>
+        Daily Calorie Intake
+      </h4>
+
+      <p class="summary-value">{{ active_cut.result.daily_intake_kcal }} kcal</p>
+      <p>Maintenance: {{ active_cut.result.estimated_maintenance_kcal }} kcal</p>
+      <p>Daily Deficit: {{ active_cut.result.daily_deficit_kcal }} kcal</p>
+    </div>
+
+  </div>
+
+  <!-- TRAINING (DYNAMIC) -->
+  <div class="card-box wide-card">
+    <h3 class="card-title">
+      <span class="card-icon card-icon-training">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>
+        </svg>
+      </span>
+      Training Recommendations
+    </h3>
+
+    {% if training %}
+
+      {% if training.headline and training.note %}
+  <p class="highlight">
+    <strong>{{ training.headline }}:</strong> {{ training.note }}
+  </p>
+{% endif %}
+
+      <p><strong>Sessions per week:</strong> {{ training.sessions }}</p>
+      <p><strong>Intensity:</strong> {{ training.intensity }}</p>
+
+      <div class="recommendation-lines">
+        <p><strong>Focus:</strong> {{ training.focus }}</p>
+        <p><strong>Conditioning:</strong> {{ training.conditioning }}</p>
+        <p><strong>Sparring:</strong> {{ training.sparring }}</p>
+        <p><strong>Strength:</strong> {{ training.strength }}</p>
+        <div class="division-notice">
+  <strong>Important:</strong> These are solely recommendations. Always listen to your body to avoid injury and burnout.
+    </div>
+      </div>
+    {% else %}
+      <p>Training recommendations will appear here once a cut is active.</p>
+    {% endif %}
+  </div>
+
+  <!-- RECOVERY (DYNAMIC) -->
+  <div class="card-box wide-card">
+    <h3 class="card-title">
+      <span class="card-icon card-icon-recovery">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.6l-1-1a5.5 5.5 0 1 0-7.8 7.8l1 1L12 22l7.8-8.6 1-1a5.5 5.5 0 0 0 0-7.8z"></path>
+        </svg>
+      </span>
+      Recovery Guidelines
+    </h3>
+
+    {% if recovery.warning %}
+        <p class="highlight">{{ recovery.warning }}</p>
+    {% endif %}
+
+    {% if recovery %}
+      <p><strong>Sleep:</strong> {{ recovery.sleep }}</p>
+      <p><strong>Rest days:</strong> {{ recovery.rest_days }}</p>
+      <p><strong>Mobility:</strong> {{ recovery.mobility }}</p>
+      <p><strong>Hydration:</strong> {{ recovery.hydration }}</p>
+      <p><strong>Fuel timing:</strong> {{ recovery.fuel }}</p>
+
+    {% else %}
+      <p>Recovery guidance will appear here once a cut is active.</p>
+    {% endif %}
+  </div>
+
+  <!-- NUTRITION -->
+  <div class="card-box wide-card">
+    <h3 class="card-title">
+      <span class="card-icon card-icon-nutrition">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M12 7c-3-4-8-2-8 3 0 6 5 10 8 10s8-4 8-10c0-5-5-7-8-3z"></path>
+          <path d="M13 3c0 2-2 3-3 3"></path>
+        </svg>
+      </span>
+      Daily Nutrition Breakdown
+    </h3>
+
+    {% if macros.strategy_label %}
+      <div class="macro-insight macro-insight-{{ ctx.metrics.pace if ctx and ctx.metrics else 'neutral' }}">
+        <div class="macro-insight-title">{{ macros.strategy_label }}</div>
+        <div class="macro-insight-subtitle">{{ macros.strategy_label2 }}</div>
+        <div class="macro-insight-text">{{ macros.strategy_message }}</div>
+      </div>
+    {% endif %}
+
+    {% if macros %}
+      <div class="macro-grid">
+        <div class="macro-card">
+          <h4>Protein</h4>
+          <p class="macro-value">{{ macros.protein }}g</p>
+          <small>~{{ macros.protein_per_kg }}g per kg body weight</small>
         </div>
 
+        <div class="macro-card">
+          <h4>Carbohydrates</h4>
+          <p class="macro-value">{{ macros.carbs }}g</p>
+          <small>~{{ macros.carb_ratio_pct }}% of daily calories</small>
+          <br>
+          <small>Adjusted to fuel training while maintaining deficit</small>
+        </div>
+
+        <div class="macro-card">
+          <h4>Fats</h4>
+          <p class="macro-value">{{ macros.fats }}g</p>
+          <small>~{{ macros.fat_ratio_pct }}% of daily calories</small>
+        </div>
+      </div>
+
+      <div class="nutrition-notes">
+        <p><strong>Meal timing:</strong> Eat 4–5 smaller meals per day</p>
+        <p><strong>Pre-training:</strong> Carbs 1–2 hours before training</p>
+        <p><strong>Post-training:</strong> Protein within 30–60 minutes</p>
+        <p><strong>Hydration:</strong> 3–4L daily (reduce only final 24–48h if needed)</p>
+      </div>
+    {% else %}
+      <p>Nutrition targets will appear here once a cut is active.</p>
     {% endif %}
+  </div>
+
+  <!-- PROGRESS TRACKER -->
+  <div class="card-box wide-card" ng-app="boxcutApp" ng-controller="ProgressChartCtrl">
+
+    <h3 class="card-title">
+      <span class="card-icon card-icon-progress">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="3 17 9 11 13 15 21 7"></polyline>
+          <polyline points="14 7 21 7 21 14"></polyline>
+        </svg>
+      </span>
+      Track Your Progress
+    </h3>
+
+    <p class="muted">Log your daily weight to track progress against your plan.</p>
+
+    <!-- LOG WEIGHT FORM -->
+    <form method="POST" action="{{ url_for('log_weight') }}" class="auth-form auth-form--compact link-boxer-form">
+      <input name="weight" placeholder="Today's weight (kg)" required>
+      <button type="submit" class="btn btn-primary">Log Weight</button>
+    </form>
+
+    <!-- Trend Insights -->
+    {% if trend_insight %}
+      <div class="insight-card insight-{{ trend_insight.tone }}">
+        <strong>{{ trend_insight.label }}</strong>
+        <p class="muted" style="margin-top: 0.35rem;">{{ trend_insight.message }}</p>
+      </div>
+    {% endif %}
+
+    <!-- WEIGHT LOG TABLE -->
+    {% if weight_logs and weight_logs|length > 0 %}
+      <table class="simple-table">
+        <thead>
+          <tr>
+            <th>Date</th>
+            <th>Weight (kg)</th>
+            <th style="text-align: right;"></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for log in weight_logs %}
+          <tr>
+            <td>{{ log.timestamp.strftime('%d %b %Y') }}</td>
+            <td>{{ log.weight }}</td>
+            <td style="text-align: right;">
+              <a href="{{ url_for('delete_weight_log', log_id=log.id) }}"
+                 class="btn btn-delete"
+                 onclick="return confirm('Delete this weight log?');">
+                Delete
+              </a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% else %}
+      <p class="muted">No weight logged yet.</p>
+    {% endif %}
+
+    <hr class="soft-divider">
+
+    <!-- WEIGHT PROGRESS GRAPH -->
+    <div ng-app="boxcutApp" ng-controller="ProgressChartCtrl">
+      <div class="chart-wrapper" style="height: 260px;">
+        <canvas
+          class="chart chart-line"
+          chart-data="data"
+          chart-labels="labels"
+          chart-series="series"
+          chart-options="options">
+        </canvas>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="cut-action-row">
+    <form method="POST"
+          action="{{ url_for('complete_cut', cut_id=active_cut.id) }}"
+          onsubmit="return confirm('Are you sure you want to complete this weight cut?');">
+      <button type="submit" class="btn btn-small btn-muted">
+        Complete Weight Cut
+      </button>
+    </form>
+
+    <a class="btn btn-small" href="{{ url_for('saved_cuts') }}">
+      View All Weight Cuts
+    </a>
+  </div>
+
+  {% else %}
+
+  <!-- EMPTY STATE -->
+  <div class="card-box empty-state">
+    <h3>No Active Weight Cut</h3>
+    <p>
+      You don’t currently have an active weight cut plan.
+      Start a new calculation to generate your training, nutrition,
+      and recovery targets.
+    </p>
+    <a href="{{ url_for('calculator') }}" class="btn">Calculate Now</a>
+  </div>
+
+  {% endif %}
 
 </div>
 
@@ -371,11 +363,35 @@
 
 <script>
   window.progressData = {{ progress_data | tojson }};
+
+(function () {
+  const fightEl = document.getElementById("fightDateText");
+  const daysEl = document.getElementById("daysUntilFight");
+  if (!fightEl || !daysEl) return;
+
+  const raw = (fightEl.dataset.fightDate || "").trim(); // YYYY-MM-DD
+  if (!raw) return;
+
+  const [y, m, d] = raw.split("-").map(Number);
+  const fightDate = new Date(y, m - 1, d);
+  if (isNaN(fightDate.getTime())) return;
+
+  function updateDays() {
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const startOfFightDay = new Date(fightDate.getFullYear(), fightDate.getMonth(), fightDate.getDate());
+
+    const diffMs = startOfFightDay - startOfToday;
+    const diffDays = Math.max(0, Math.round(diffMs / (1000 * 60 * 60 * 24)));
+
+    daysEl.textContent = String(diffDays);
+  }
+
+  updateDays();
+  setInterval(updateDays, 30 * 60 * 1000);
+})();
 </script>
 
 <script src="{{ url_for('static', filename='js/progress_chart.js') }}"></script>
 
 {% endblock %}
-
-</body>
-</html>

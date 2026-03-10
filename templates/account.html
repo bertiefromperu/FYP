@@ -1,87 +1,159 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <title>Account Settings | BoxCut</title>
-    <link rel="icon" href="{{ url_for('static', filename='images/favicon.ico') }}">
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
-</head>
-
-<body>
-
 {% extends "base.html" %}
-
 {% block title %}Account Settings | BoxCut{% endblock %}
 
 {% block content %}
+<div class="page-content science-page">
 
-<div class="page-container">
-
-    <div class="dashboard-header">
+ <!-- HEADER -->
+<div class="dashboard-header">
+    <div class="dashboard-header-left">
         <h2>Account Settings</h2>
-    </div>
-
-    <!-- ACCOUNT DETAILS -->
-    <div class="card-box wide-card">
-        <h3>Your Details</h3>
-
-        <p class="muted">
-            View and update your personal information below.
+        <p class="muted header-subtext">
+            Edit your account below
         </p>
-
-        <form method="POST" class="auth-form">
-
-            <!-- DISPLAY NAME -->
-            <label>Display Name</label>
-            <input
-                type="text"
-                name="display_name"
-                value="{{ user.get('name') }}"
-                placeholder="Your name"
-            >
-            <br>
-            <br>
-
-            <!-- EMAIL (READ ONLY) -->
-            <label>Email Address</label>
-            <input
-                type="email"
-                value="{{ user.get('email') }}"
-                disabled
-            >
-
-            <small class="muted">
-                Email cannot be changed for security reasons.
-            </small>
-            <br>
-            <br>
-
-            <!-- ROLE (READ ONLY) -->
-            <label>Account Type</label>
-            <input
-                type="text"
-                value="{{ user.get('role') | capitalize }}"
-                disabled
-            >
-            <small class="muted">
-                User Role cannot be changed for security and functionality reasons.
-            </small>
-            <br>
-            <br>
-
-            <button type="submit" class="btn btn-primary">
-                Save Changes
-            </button>
-        </form>
     </div>
-
 </div>
 
-<div style="display: flex; justify-content: center; margin-top: 1.5rem;">
-    <a href="{{ url_for('dashboard') }}" class="btn">
-        Return To Dashboard
-    </a>
-</div>
+  <!-- PROFILE -->
+  <section class="science-section">
+    <div class="science-card">
+      <h2 style="margin-top: 0;">Your Details</h2>
 
+      <form method="POST" class="auth-form">
+
+        <label>Display Name</label>
+        <input
+          type="text"
+          name="display_name"
+          value="{{ user.get('name') }}"
+          placeholder="Your name"
+        >
+
+        <div class="soft-divider" style="margin: 18px 0;"></div>
+
+        <label>Email Address</label>
+        <input type="email" value="{{ user.get('email') }}" disabled>
+        <small class="muted">Email cannot be changed for security reasons.</small>
+
+        <div class="soft-divider" style="margin: 18px 0;"></div>
+
+        <label>Account Type</label>
+        <input type="text" value="{{ user.get('role') | capitalize }}" disabled>
+        <small class="muted">Your role is locked because it controls access and features.</small>
+
+        <div style="margin-top: 18px; display: flex; gap: 10px; flex-wrap: wrap;">
+          <button type="submit" class="btn btn-primary">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <!-- CONNECTIONS -->
+  <section class="science-section">
+    <div class="science-card">
+      <h2 style="margin-top: 0;">Connections</h2>
+
+      {% if user.get("role") == "boxer" %}
+
+        {# 1) Pending coach requests #}
+        {% if coach_requests and coach_requests|length > 0 %}
+          <div class="insight" style="margin-top: 12px;">
+            <strong>Coach request pending:</strong> Accepting allows your coach to view your progress and cut metrics.
+          </div>
+
+          <ul class="clean-list" style="margin-top: 12px;">
+            {% for req in coach_requests %}
+              <li class="coach-request-item">
+                <strong>{{ req.coach_name or req.coach_email }}</strong>
+
+                <div class="inline-actions">
+                  <a href="{{ url_for('accept_coach_request', coach_uid=req.coach_uid) }}"
+                     class="btn btn-small btn-success">
+                    Accept
+                  </a>
+
+                  <a href="{{ url_for('decline_coach_request', coach_uid=req.coach_uid) }}"
+                     class="btn btn-small btn-danger">
+                    Decline
+                  </a>
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
+
+        {# 2) Linked coach exists #}
+        {% elif linked_coaches and linked_coaches|length > 0 %}
+          {% set coach = linked_coaches[0] %}
+
+          <div class="insight" style="margin-top: 12px;">
+            <strong>Linked Coach:</strong> {{ coach.coach_name or coach.coach_email }}
+          </div>
+
+          <p class="muted" style="margin-top: 10px;">
+            Your coach can view your progress, weight logs, and weight cut metrics.
+          </p>
+
+          <form method="POST"
+                action="{{ url_for('unlink_coach', coach_uid=coach.coach_uid) }}"
+                style="margin-top: 12px;"
+                onsubmit="return confirm('Unlink from this coach? They will no longer be able to view your progress.');">
+            <button type="submit" class="btn btn-small btn-delete">
+              Unlink Coach
+            </button>
+          </form>
+
+        {# 3) No request and no coach #}
+        {% else %}
+          <div class="insight" style="margin-top: 12px;">
+            <strong>No coach linked:</strong> If a coach sends you a request, it will appear here.
+          </div>
+
+          <p class="muted" style="margin-top: 10px;">
+            Link with your coach so they can support your cut using real-time insights.
+          </p>
+        {% endif %}
+
+      {% elif user.get("role") == "coach" %}
+
+        <div class="insight" style="margin-top: 12px;">
+          <strong>Linked Boxers:</strong> Manage your active links below.
+        </div>
+
+        {% if linked_boxers and linked_boxers|length > 0 %}
+          <ul class="clean-list" style="margin-top: 12px;">
+            {% for b in linked_boxers %}
+              <li class="coach-request-item">
+                <strong>{{ b.boxer_name or b.boxer_email }}</strong>
+
+                <form method="POST"
+                      action="{{ url_for('unlink_boxer', boxer_uid=b.boxer_uid) }}"
+                      class="inline-actions"
+                      onsubmit="return confirm('Unlink this boxer? They will no longer appear on your dashboard.');">
+                  <button type="submit" class="btn btn-small btn-delete">Unlink Boxer</button>
+                </form>
+              </li>
+            {% endfor %}
+          </ul>
+        {% else %}
+          <p class="muted" style="margin-top: 12px;">No boxers linked yet.</p>
+        {% endif %}
+
+      {% else %}
+        <p class="muted">Role not detected.</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <!-- SAFETY / DISCLAIMER -->
+  <section class="science-section">
+    <div class="science-card">
+      <h2 style="margin-top: 0;">Safety</h2>
+
+      <p>BoxCut provides guidance for education and planning. It does not replace medical advice.
+        If you experience dizziness, fainting, confusion, or cramps, stop cutting weight and seek qualified support.</p>
+
+    </div>
+  </section>
+
+</div>
 {% endblock %}
-</body>
-</html>

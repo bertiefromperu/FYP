@@ -4,7 +4,7 @@ from flask import Flask, request, render_template, redirect, url_for, session, f
 import uuid
 from datetime import datetime
 from datetime import timedelta
-from services.openai_coach import classify_question, answer_as_coach
+from services.openai_coach import answer_as_coach
 
 # FIREBASE SETUP (ADMIN + AUTH)
 import firebase_admin
@@ -467,6 +467,7 @@ def dashboard():
     training = None
     recovery = None
     fight_date = None
+    fight_date_iso = None
 
     if active_cut:
         try:
@@ -479,11 +480,10 @@ def dashboard():
         except Exception:
             weight_to_lose = None
 
-        # Training + recovery should not depend on macros
-        if weight_to_lose is not None:
-            training = training_recommendations(weight_to_lose)
 
-        recovery = recovery_recommendations()
+        if weight_to_lose is not None:
+            training = training_recommendations(active_cut, ctx.get("metrics"))
+            recovery = recovery_recommendations(active_cut, ctx.get("metrics"))
 
         # Macros
         calories = active_cut.get("result", {}).get("daily_intake_kcal")
@@ -501,14 +501,25 @@ def dashboard():
             except (TypeError, ValueError):
                 macros = None
 
-        # Fight date (FIXED: was never being set, so UI could show blank)
-        created_at = active_cut.get("timestamp")
+    # Fight date (display + ISO for JS countdown)
+    fight_date = None
+    fight_date_iso = None
+
+    created_at = None
+    days_to_fight = None
+
+    if active_cut:
+        created_at = active_cut.get("timestamp") or active_cut.get("created_at")
         days_to_fight = active_cut.get("days_to_fight")
-        if created_at and days_to_fight is not None:
-            try:
-                fight_date = (created_at + timedelta(days=int(days_to_fight))).strftime("%d %b %Y")
-            except Exception:
-                fight_date = None
+
+    if created_at and days_to_fight is not None:
+        try:
+            fight_dt = created_at + timedelta(days=int(days_to_fight))
+            fight_date = fight_dt.strftime("%d %b %Y")
+            fight_date_iso = fight_dt.strftime("%Y-%m-%d")
+        except Exception:
+            fight_date = None
+            fight_date_iso = None
 
     # PROGRESS DATA FOR GRAPH
     progress_data = {
@@ -566,10 +577,10 @@ def dashboard():
         "progress_data": progress_data,
         "weight_logs": ctx.get("weight_logs", []),
         "fight_date": fight_date,
+        "fight_date_iso": fight_date_iso,
     })
 
     return render_template("dashboard.html", **ctx)
-
 
 # CALCULATOR ROUTE
 @app.route('/calculator')
@@ -731,18 +742,163 @@ def calculate_macros(calories, target_weight, pace=None):
     }
 
 
-def training_recommendations(weight_to_lose):
+def _safe_float(value, default=None):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+# DYNAMIC TRAINING RECOMMENDATIONS (BASED OFF BOTH CUT PACE AND OVERALL WEIGHT TO LOSE)
+def training_recommendations(active_cut, metrics):
+    if not active_cut:
+        return None
+
+    current_w = _safe_float(active_cut.get("current_weight"))
+    target_w = _safe_float(active_cut.get("target_weight"))
+    days_to_fight = int(active_cut.get("days_to_fight") or 0)
+
+    if current_w is None or target_w is None:
+        return None
+
+    kg_to_lose = max(round(current_w - target_w, 2), 0)
+    pct_to_lose = (kg_to_lose / current_w * 100) if current_w > 0 else 0
+
+    weeks_to_fight = max(days_to_fight / 7.0, 0.1)
+    required_weekly = (kg_to_lose / weeks_to_fight) if kg_to_lose > 0 else 0
+
+    avg_daily = (metrics or {}).get("avg_daily_change")
+    actual_weekly = None
+    if avg_daily is not None:
+        try:
+            actual_weekly = round((-float(avg_daily)) * 7.0, 2)
+        except Exception:
+            actual_weekly = None
+
+    consistency = (metrics or {}).get("consistency")
+    pace = (metrics or {}).get("pace")
+
+    # If data quality is weak, recommendations are not as dynamic, suggests prioritising logging.
+    if consistency in ("low", "medium"):
+        return {
+            "headline": "Log more weigh-ins first",
+            "sessions": "4–6",
+            "intensity": "Moderate",
+            "focus": "Keep training consistent while you build a clearer trend (same time each day if possible).",
+            "conditioning": "Keep cardio steady, avoid sudden jumps in volume.",
+            "sparring": "Keep sparring normal, but don’t add extra hard rounds just to chase the scale.",
+            "strength": "2 sessions (full-body), focus on quality reps.",
+            "note": "Once you have 4–7 weight logs, BoxCut can adjust advice based on your real pace."
+        }
+
+    fight_week = days_to_fight <= 7 and kg_to_lose > 0
+
+    pace_ratio = None
+    if required_weekly > 0 and actual_weekly is not None:
+        pace_ratio = actual_weekly / required_weekly
+
+    behind = (pace_ratio is not None and pace_ratio < 0.8)
+    aggressive = (pace == "aggressive") or (pace_ratio is not None and pace_ratio > 1.2) or (required_weekly >= 1.2)
+    high_cut = pct_to_lose >= 6.0
+    short_notice = days_to_fight <= 21
+
+    # recommendations
+    headline = "On track"
+    sessions = "5–6"
+    intensity = "High Intensity with close monitoring"
+    focus = "Maintain technical boxing work and keep training quality high."
+    conditioning = "2 conditioning sessions, keep output consistent."
+    sparring = "Keep sparring sharp, taper volume as you get closer to weigh-in."
+    strength = "2 sessions (full-body), avoid chasing maxes late in camp."
+    note = None
+
+    if fight_week:
+        headline = "Fight week focus"
+        sessions = "3–5"
+        intensity = "Low – Moderate Intensity"
+        focus = "Sharp skills, speed, and movement. Keep sessions short and clean."
+        conditioning = "Light work only (easy tempo/steps). Avoid hard conditioning that spikes fatigue."
+        sparring = "No heavy sparring. Prioritise timing and confidence."
+        strength = "Optional light maintenance (mobility + activation)."
+        note = "Keep weight predictable. Don’t introduce anything new this week."
+
+    elif aggressive or (high_cut and short_notice):
+        headline = "High fatigue risk"
+        sessions = "4–5"
+        intensity = "Slightly reduce intensity"
+        focus = "Protect performance. Keep key sessions, reduce extra volume."
+        conditioning = "Reduce conditioning volume by about 10–20%. Keep it controlled."
+        sparring = "Keep intensity, cap rounds. Avoid back-to-back hard days."
+        strength = "1–2 sessions, stay away from failure and heavy eccentrics."
+        note = "If energy drops or sleep worsens, hold the deficit steady for 2–3 days."
+
+    elif behind and not fight_week:
+        headline = "Behind schedule"
+        sessions = "5–6"
+        intensity = "Moderate"
+        focus = "Tighten day-to-day consistency, don’t panic cut."
+        conditioning = "Add 1 extra light session or increase daily steps for 4–5 days, then reassess."
+        sparring = "Keep sparring quality high, avoid adding extra hard rounds late week."
+        strength = "2 sessions, keep it crisp and time-efficient."
+        note = "If the trend doesn’t improve after a few logs, BoxCut can suggest a small adjustment."
+
+    if kg_to_lose > 0 and days_to_fight > 0:
+        pace_line = f"Target: ~{round(required_weekly, 2)} kg/week"
+        if actual_weekly is not None:
+            pace_line += f" (recent: ~{round(actual_weekly, 2)} kg/week)"
+        note = (note + " " if note else "") + pace_line
+
     return {
-        "sessions": 5,
-        "intensity": "moderate" if weight_to_lose <= 1.5 else "high"
+        "headline": headline,
+        "sessions": sessions,
+        "intensity": intensity,
+        "focus": focus,
+        "conditioning": conditioning,
+        "sparring": sparring,
+        "strength": strength,
+        "note": note
     }
 
+# DYNAMIC RECOVERY RECOMMENDATIONS (BASED OFF CUT PACE)
+def recovery_recommendations(active_cut, metrics):
+    if not active_cut:
+        return None
 
-def recovery_recommendations():
+    days_to_fight = int(active_cut.get("days_to_fight") or 0)
+    pace = (metrics or {}).get("pace")
+    consistency = (metrics or {}).get("consistency")
+
+    fight_week = days_to_fight <= 7
+
+    sleep = "7–9 hours"
+    rest_days = "1–2"
+    mobility = "10–15 mins daily"
+    hydration = "Keep fluids + salt consistent day to day"
+    fuel = "Carbs 60–90 mins pre-session, protein + carbs within 1–2 hours after"
+    warning = None
+
+    if consistency in ("low", "medium"):
+        warning = "Log weight consistently (4–7 per week) so recovery and pacing can be adjusted accurately."
+
+    if pace == "aggressive":
+        sleep = "8–9 hours"
+        rest_days = "2"
+        mobility = "15 mins daily + extra shoulder/hip work"
+        warning = warning or "If sleep worsens or cramps increase, reduce conditioning volume and stabilise caloric intake for 48–72 hours."
+
+    if fight_week:
+        sleep = "8–9 hours"
+        rest_days = "2"
+        mobility = "Light mobility daily, keep it relaxing"
+        hydration = "Avoid big fluid swings. Keep intake steady."
+        fuel = "Keep meals familiar. Don’t experiment with new foods or supplements."
+
     return {
-        "sleep": "7–9 hours",
-        "rest_days": "1–2",
-        "mobility": "Daily mobility work"
+        "sleep": sleep,
+        "rest_days": rest_days,
+        "mobility": mobility,
+        "hydration": hydration,
+        "fuel": fuel,
+        "warning": warning
     }
 
 
@@ -766,8 +922,6 @@ def log_weight():
 
     flash("Weight logged successfully.", "success")
     return redirect(url_for('dashboard'))
-
-
 
 # DELETE WEIGHT LOG ITEM
 @app.route('/delete_weight_log/<log_id>')
@@ -807,7 +961,7 @@ def saved_cuts():
         cut = c.to_dict()
         cut['id'] = c.id
 
-        # label active cut (support pointer + status fallback)
+        # label active cut (supports pointer and status)
         is_active_by_pointer = (c.id == active_cut_id)
         is_active_by_status = (cut.get("status") == "active")
         cut['is_active'] = is_active_by_pointer or is_active_by_status
@@ -836,7 +990,7 @@ def delete_cut(cut_id):
     if user_data.get("active_cut_id") == cut_id:
         user_ref.update({"active_cut_id": None})
 
-    # Delete associated weight logs (if you are storing them under user/weight_logs with cut_id)
+    # Delete associated weight logs
     logs = user_ref.collection("weight_logs").where("cut_id", "==", cut_id).stream()
     for log in logs:
         log.reference.delete()
@@ -1208,6 +1362,8 @@ def complete_cut(cut_id):
 
     flash("Weight cut completed. You can now start a new one.", "success")
     return redirect(url_for("dashboard"))
+
+# ACCOUNT SETTINGS
 @app.route("/account", methods=["GET", "POST"])
 def account_settings():
     if not login_required():
@@ -1223,16 +1379,77 @@ def account_settings():
 
     profile_ref = db.collection("users").document(uid)
 
+    # Update display name
     if request.method == "POST":
         display_name = request.form.get("display_name", "").strip()
 
         if display_name:
             profile_ref.update({"name": display_name})
             flash("Account updated successfully.", "success")
+        else:
+            flash("Display name cannot be empty.", "warning")
 
         return redirect(url_for("account_settings"))
 
-    return render_template("account.html", user=user)
+    # Load profile (role)
+    profile = get_user_profile(uid) or {}
+    role = profile.get("role")
+
+    # Connections data (role-aware)
+    coach_requests = []
+    linked_coaches = []
+    linked_boxers = []
+
+    if role == "boxer":
+        dash_ctx = get_boxer_dashboard_context(uid) or {}
+        coach_requests = dash_ctx.get("coach_requests") or []
+        linked_coaches = dash_ctx.get("linked_coaches") or []
+
+    elif role == "coach":
+        boxer_docs = (
+            db.collection("users").document(uid).collection("boxers")
+              .order_by("linked_at", direction=firestore.Query.DESCENDING)
+              .stream()
+        )
+        linked_boxers = [{"boxer_uid": doc.id, **(doc.to_dict() or {})} for doc in boxer_docs]
+
+    return render_template(
+        "account.html",
+        user=user,
+        coach_requests=coach_requests,
+        linked_coaches=linked_coaches,
+        linked_boxers=linked_boxers
+    )
+
+# UNLINK COACH
+@app.route("/boxer/unlink_coach/<coach_uid>", methods=["POST"])
+def unlink_coach(coach_uid):
+    if not require_role("boxer"):
+        return redirect(url_for("dashboard"))
+
+    boxer_uid = session["user"]
+
+    # Delete link on both sides
+    db.collection("users").document(boxer_uid).collection("coaches").document(coach_uid).delete()
+    db.collection("users").document(coach_uid).collection("boxers").document(boxer_uid).delete()
+
+    flash("Coach unlinked successfully.", "info")
+    return redirect(url_for("account_settings"))
+
+# UNLINK BOXER
+@app.route("/coach/unlink_boxer/<boxer_uid>", methods=["POST"])
+def unlink_boxer(boxer_uid):
+    if not require_role("coach"):
+        return redirect(url_for("dashboard"))
+
+    coach_uid = session["user"]
+
+    db.collection("users").document(coach_uid).collection("boxers").document(boxer_uid).delete()
+    db.collection("users").document(boxer_uid).collection("coaches").document(coach_uid).delete()
+
+    flash("Boxer unlinked successfully.", "info")
+    return redirect(url_for("account_settings"))
+
 
 # HELPER: USES CONTEXT FROM BOXERS ACTIVE CUT FOR A SMARTER AI
 def build_ai_boxer_context(uid):

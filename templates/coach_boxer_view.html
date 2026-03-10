@@ -6,11 +6,15 @@
 <div class="page-container" ng-app="boxcutApp" ng-controller="ProgressChartCtrl">
 
   <div class="dashboard-header">
-    <div>
+    <div class="dashboard-header-left">
       <h2>Coach's View</h2>
+    <p class="muted header-subtext">
+            Boxer Progress page
+        </p>
       {% if boxer %}
-        <p class="muted">Boxer: <span class="mono">{{ boxer.name }}</span></p>
+        <p class="muted">Currently Viewing: <span class="mono">{{ boxer.name }}</span></p>
       {% endif %}
+
     </div>
     <a href="{{ url_for('coach_dashboard') }}" class="btn">Back</a>
   </div>
