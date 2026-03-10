@@ -19,7 +19,7 @@ app.secret_key = "super_secret_key_123"   # REQUIRED for login sessions
 
 # FIREBASE ADMIN (FIRESTORE)
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-CRED_PATH = os.path.join(BASE_DIR, "serviceAccountKey.json")
+CRED_PATH = os.path.join(BASE_DIR, "ServiceAccountKey.json")
 
 cred = credentials.Certificate(CRED_PATH)
 firebase_admin.initialize_app(cred)
