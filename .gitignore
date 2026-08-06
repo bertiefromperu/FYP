@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+venv/
+ServiceAccountKey.json
+.DS_Store
+.idea/
+.vercel/

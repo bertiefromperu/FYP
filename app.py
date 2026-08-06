@@ -5,6 +5,7 @@ import uuid
 from datetime import datetime
 from datetime import timedelta
 from services.openai_coach import answer_as_coach
+import json
 
 # FIREBASE SETUP (ADMIN + AUTH)
 import firebase_admin
@@ -13,15 +14,18 @@ from firebase_admin import credentials, firestore
 import pyrebase
 from firebase_config import firebase_config
 
-app = Flask(__name__)
-app.secret_key = "super_secret_key_123"   # REQUIRED for login sessions
+app = Flask(__name__, static_folder="public/static")
+app.secret_key = os.environ.get("FLASK_SECRET_KEY", "dev-only-not-for-production")
 
 
 # FIREBASE ADMIN (FIRESTORE)
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-CRED_PATH = os.path.join(BASE_DIR, "ServiceAccountKey.json")
+firebase_creds_json = os.environ.get("FIREBASE_SERVICE_ACCOUNT")
+if firebase_creds_json:
+    cred = credentials.Certificate(json.loads(firebase_creds_json))
+else:
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    cred = credentials.Certificate(os.path.join(BASE_DIR, "ServiceAccountKey.json"))
 
-cred = credentials.Certificate(CRED_PATH)
 firebase_admin.initialize_app(cred)
 db = firestore.client()
 
