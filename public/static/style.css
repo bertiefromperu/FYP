@@ -1678,3 +1678,151 @@ tr:last-child td {
   );
   border-radius: 12px 0 0 12px;
 }
+
+/* ============================
+   MOBILE RESPONSIVENESS
+   ============================ */
+
+/* Prevent any stray wide element from creating horizontal scroll */
+html, body {
+  overflow-x: hidden;
+}
+
+@media (max-width: 900px) {
+  .page-container.ai-coach-page {
+    padding-left: 1rem;
+  }
+}
+
+@media (max-width: 760px) {
+  .ai-chat-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+
+  .ai-chat-sidebar {
+    border-right: none;
+    border-bottom: 1px solid #2a3447;
+    max-height: 160px;
+  }
+
+  .ai-chat-list {
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .ai-chat-item {
+    width: 220px;
+    flex: 0 0 auto;
+  }
+
+  .ai-coach-shell,
+  .page-container.ai-coach-page .ai-coach-shell {
+    height: calc(100vh - 120px);
+  }
+
+  .ai-bubble {
+    max-width: 88%;
+  }
+}
+
+@media (max-width: 680px) {
+  .page-container {
+    padding: 1rem 0.85rem 2.5rem;
+  }
+
+  .app-logo img {
+    height: 42px;
+  }
+
+  .dashboard-header {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+
+  .dashboard-header > .btn {
+    width: 100%;
+    text-align: center;
+  }
+
+  .summary-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .macro-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .coach-boxer-card {
+    flex-wrap: wrap;
+  }
+
+  .coach-boxer-meta {
+    min-width: 0;
+  }
+
+  table {
+    display: block;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    white-space: nowrap;
+  }
+
+  .link-boxer-form,
+  .auth-form--compact {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.6rem;
+  }
+
+  .link-boxer-form input,
+  .auth-form--compact input {
+    width: 100%;
+  }
+
+  .cuts-header {
+    flex-wrap: wrap;
+  }
+
+  .classes-row {
+    font-size: 0.9rem;
+  }
+}
+
+@media (max-width: 480px) {
+  .macro-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cut-row {
+    grid-template-columns: 1fr;
+  }
+
+  .toggle-btn {
+    padding: 0.35rem 0.75rem;
+    font-size: 0.8rem;
+  }
+
+  .auth-panel {
+    padding: 2rem 1.5rem;
+  }
+
+  .landing-hero h1 {
+    font-size: 1.6rem;
+  }
+
+  .landing-logo {
+    width: 160px;
+  }
+
+  .cuts-title {
+    font-size: 1.5rem;
+  }
+
+  .empty-state {
+    padding: 2rem 1rem;
+  }
+}
